@@ -37,6 +37,14 @@ public readonly record struct ValidityPeriod
     public bool Contains(Timestamp time)
         => time >= From && (Until is null || time < Until);
 
+    /// <summary>True when the two periods share at least one instant.</summary>
+    public bool Overlaps(ValidityPeriod other)
+    {
+        var startsBeforeOtherEnds = other.Until is null || From < other.Until;
+        var otherStartsBeforeThisEnds = Until is null || other.From < Until;
+        return startsBeforeOtherEnds && otherStartsBeforeThisEnds;
+    }
+
     /// <summary>The same period, ended at <paramref name="until"/>.</summary>
     /// <exception cref="ArgumentException"><paramref name="until"/> is not after the start of the period.</exception>
     public ValidityPeriod EndAt(Timestamp until)
