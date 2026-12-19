@@ -153,7 +153,7 @@ La stratégie, les indicateurs, le risque pré-trade et l'OMS sont **les mêmes 
 Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondamentaux partagés par tous les modules :
 
 - **Temps** : `Timestamp`, un entier 64 bits en nanosecondes UTC (`ADR-010`).
-- **Numérique** : `Price` et `Quantity` en virgule fixe 64 bits, mis à l'échelle du pas de cotation de l'instrument (`ADR-009`).
+- **Numérique** : `Price` (10⁻⁹) et `Quantity` (10⁻⁶) en virgule fixe 64 bits à échelle globale ; `TickSize` pour valider et arrondir au pas de cotation ; `Notional` (prix × quantité sur 128 bits) (`ADR-009`).
 - **Instruments** : `InstrumentId`, définitions par classe d'actifs, `Currency`, `Venue`, calendriers de cotation.
 - **Trading** : ordres, exécutions, positions, et les **événements** correspondants.
 - **Ports transverses** : `IClock`.
@@ -270,11 +270,16 @@ Aucune base de données (`ADR-007`).
 
 | Usage | Représentation |
 |---|---|
-| Market data, ordres, exécutions, positions | **Virgule fixe sur `long`**. L'échelle est fixée par instrument (pas de cotation, précision des quantités). Comparaisons exactes, arithmétique entière rapide, aucune allocation. |
+| Market data, ordres, exécutions, positions | **Virgule fixe sur `long`, échelle globale fixe par type** : `Price` au 10⁻⁹ (plage ± 9,2 milliards), `Quantity` au 10⁻⁶ (plage ± 9 200 milliards). Une valeur se lit sans son instrument. Comparaisons exactes, arithmétique entière rapide, aucune allocation. |
 | Pricing, indicateurs, statistiques, optimisation | `double` |
 | Montants monétaires agrégés (P&L, cash) | Virgule fixe avec précision de la devise ; conversions de change explicites |
 
 La conversion entre virgule fixe et `double` est faite à la frontière, par des méthodes explicites (jamais de conversion implicite).
+
+- **Pas de cotation** : donnée de l'instrument (`TickSize`), utilisée pour valider et arrondir un prix en arithmétique entière ; les grilles de pas variables (`TickTable`) s'appuieront dessus. Le nombre de ticks n'est qu'un index interne du carnet d'ordres.
+- **Prix absent** (ordre au marché, côté vide du carnet) : sentinelle `Price.Undefined` (`long.MinValue`), pour des slots de taille fixe sur le hot path ; `Price?` reste permis ailleurs.
+- **Notionnel** : prix × quantité calculé sur 128 bits (`Math.BigMul`), échelle 10⁻¹⁵ ; comparé sans division aux limites de risque précalculées. L'arrondi vers un montant en devise (`Money`) se fait hors du hot path.
+- **Débordements** : arithmétique non vérifiée sur le hot path (jamais d'exception) ; les plages sont validées aux frontières (import, saisie).
 
 ### 9.2 Temps (`ADR-010`)
 
@@ -463,7 +468,7 @@ Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-prat
 | ADR-006 | Store de market data : format **lisible et performant**, choisi sur benchmark, derrière `IMarketDataStore`. Candidat : Parquet. | Base time-series externe. |
 | ADR-007 | Autres données en **fichiers maison** (JSON, journaux binaires), sans base de données. | SQLite, LiteDB. |
 | ADR-008 | Stratégies : Roslyn + `AssemblyLoadContext` déchargeable ; in-process en live et en backtest, multi-process pour l'optimisation et l'isolation. | Un processus par stratégie. |
-| ADR-009 | Prix et quantités en **virgule fixe `long`** ; `double` pour les calculs analytiques. | `decimal` partout, `double` partout. |
+| ADR-009 | Prix et quantités en **virgule fixe `long` à échelle globale fixe** (prix 10⁻⁹, quantités 10⁻⁶), pas de cotation porté par l'instrument ; `double` pour les calculs analytiques. *Amendé le 19/12/2026 : échelle globale au lieu d'une échelle par instrument.* | `decimal` partout, `double` partout, échelle par instrument (nombre de ticks). |
 | ADR-010 | Horloge injectée ; horodatages en **nanosecondes UTC sur 64 bits**. | `DateTime` / `DateTimeOffset`. |
 | ADR-011 | Plugins et connecteurs **chargés dynamiquement**, un `AssemblyLoadContext` par plugin. | Composition statique. |
 | ADR-012 | Microsoft.Extensions pour l'hébergement, la DI, la configuration et le logging, hors hot path. | Tout maison. |
