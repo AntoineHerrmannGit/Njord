@@ -293,6 +293,9 @@ La conversion entre virgule fixe et `double` est faite à la frontière, par des
 - **Pas de cotation** : donnée de l'instrument (`TickTable`, grille de `TickSize` par tranche de prix), utilisée pour valider et arrondir un prix en arithmétique entière. Le nombre de ticks n'est qu'un index interne du carnet d'ordres.
 - **Prix absent** (ordre au marché, côté vide du carnet) : sentinelle `Price.Undefined` (`long.MinValue`), pour des slots de taille fixe sur le hot path ; `Price?` reste permis ailleurs.
 - **Notionnel** : prix × quantité calculé sur 128 bits (`Math.BigMul`), échelle 10⁻¹⁵ ; comparé sans division aux limites de risque précalculées. L'arrondi vers un montant en devise (`Money`) se fait hors du hot path.
+- **Montants** (`Money`, hors hot path) : montant `decimal` exact et devise, sans arrondi jusqu'à l'appel explicite de `CurrencyTable.Round` (aux décimales de la devise, demi s'éloignant de zéro), pour que les cumuls de fractions de centime restent exacts. Additionner deux devises différentes est un bug (exception) : on convertit d'abord. Les décimales viennent de la table ISO 4217 intégrée (`CurrencyTable.Iso4217` : EUR 2, JPY 0, BHD 3…).
+- **Cotation en sous-unité** : un instrument coté en pence a la devise `GBX` (de même `ZAC`, `ILA`) ; la table des devises sait que GBX vaut GBP / 100, sans décimale. Les montants sont convertis vers la devise de règlement (`ToSettlement`) avant l'arrondi et dans le P&L.
+- **Conversion de devises** : `ExchangeRateTable` rassemble les taux d'un instant entre devises principales ; une paire sert dans les deux sens, et une paire sans taux passe par une devise pivot (en général USD). Une conversion impossible est signalée (`TryConvert`), jamais devinée.
 - **Débordements** : arithmétique non vérifiée sur le hot path (jamais d'exception) ; les plages sont validées aux frontières (import, saisie).
 
 ### 9.2 Temps (`ADR-010`)
