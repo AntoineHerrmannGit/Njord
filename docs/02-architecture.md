@@ -154,7 +154,13 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
 
 - **Temps** : `Timestamp`, un entier 64 bits en nanosecondes UTC (`ADR-010`).
 - **Numérique** : `Price` (10⁻⁹) et `Quantity` (10⁻⁶) en virgule fixe 64 bits à échelle globale ; `TickSize` pour valider et arrondir au pas de cotation ; `Notional` (prix × quantité sur 128 bits) (`ADR-009`).
-- **Instruments** : `InstrumentId`, définitions par classe d'actifs, `Currency`, `Venue`, calendriers de cotation.
+- **Instruments** :
+  - `InstrumentId` : identité interne d'un instrument négociable (un titre, sur une place, dans une devise) ; entier dense de 32 bits attribué par le référentiel, jamais réutilisé, utilisable comme index de tableau sur le hot path ; 0 réservé (`None`).
+  - `Venue` (MIC, ISO 10383) et `Currency` (ISO 4217) : codes rangés dans un entier de 4 octets, sans chaîne.
+  - Identifiants externes : `InstrumentIdentifier` (schéma extensible `IdentifierScheme` : ISIN, FIGI, ticker sur une place, codes vendors et brokers), validés à la construction (chiffres de contrôle ISIN et FIGI).
+  - `IdentifierMapping` : lien daté (`ValidityPeriod`) entre un identifiant externe et un `InstrumentId`, **séparé de l'instrument**. Le référentiel stocke ces liens et résout un identifiant à une date donnée ; le hot path ne résout jamais, il ne voit que des `InstrumentId`.
+  - `Instrument` : modèle métier hors hot path (identité, nom, classe d'actifs, place, devise, période de cotation). Plus tard : caractéristiques par classe d'actifs et pas de cotation, et une projection compacte pour le hot path.
+  - Calendriers de cotation.
 - **Trading** : ordres, exécutions, positions, et les **événements** correspondants.
 - **Ports transverses** : `IClock`.
 
@@ -163,7 +169,7 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
 | Module | Responsabilité | Ports principaux (exemples) | Exigences |
 |---|---|---|---|
 | `Njord.Data` | Ingestion, cache, stockage et rejeu de market data ; qualité ; agrégation | `IHistoricalDataProvider`, `IMarketDataFeed`, `IMarketDataStore`, `IStorageBackend` | DATA-01…14 |
-| `Njord.Reference` | Référentiel d'instruments, OST, rolls, calendriers | `IReferenceDataStore`, `IReferenceDataProvider` | DATA-09, DATA-10 |
+| `Njord.Reference` | Référentiel d'instruments, attribution des `InstrumentId`, liens datés avec les identifiants externes (un identifiant désigne au plus un instrument à une date donnée), résolution à une date, OST, rolls, calendriers. | `IReferenceDataStore`, `IReferenceDataProvider`, `IInstrumentResolver` | DATA-09, DATA-10 |
 | `Njord.Analytics` | Indicateurs et statistiques, partagés par les graphiques et les stratégies | — (bibliothèque pure) | ANA-02, ANA-04 |
 | `Njord.Pricing` | Modèles de pricing, grecs, courbes, surfaces, calibration | `IPricingModel`, `ICurveBuilder`, `IVolSurfaceBuilder` | PRC-01…06 |
 | `Njord.Strategy` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `IStrategy`, `IStrategyContext`, `IStrategyCompiler` | STRAT-02, 03, 06, 07 |
