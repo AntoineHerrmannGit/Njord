@@ -16,6 +16,7 @@ public sealed class TickTableTests
     private static readonly Currency _eur = new("EUR");
     private static readonly Currency _usd = new("USD");
     private static readonly ValidityPeriod _listing = ValidityPeriod.Since(Timestamp.UnixEpoch);
+    private static readonly DateOnly _tradingDay = new(2026, 12, 18);
 
     private static readonly TickTable _equityTable = new(
         "SAMPLE-EQUITY",
@@ -112,7 +113,8 @@ public sealed class TickTableTests
             new FutureTerms("FESX", new ContractMonth(2027, 3), new DateOnly(2027, 3, 19), SettlementMethod.Cash, null));
 
         // When the session builds its universe
-        var universe = TradableUniverse.Build([Share(1, _equityTable), Share(2, _equityTable), Share(3, _equityTable), future]);
+        var universe = TradableUniverse.Build(
+            [Share(1, _equityTable), Share(2, _equityTable), Share(3, _equityTable), future], _tradingDay, _tradingDay);
 
         // Then the shares' table is stored once, next to the future's
         Assert.Equal(2, universe.TickTables.Count);
@@ -120,7 +122,7 @@ public sealed class TickTableTests
 
     private static (InstrumentSpec[] Specs, TickTableSet Ticks) Session(Instrument instrument)
     {
-        var universe = TradableUniverse.Build([instrument]);
+        var universe = TradableUniverse.Build([instrument], _tradingDay, _tradingDay);
         Assert.True(universe.Specs.TryGetSlot(instrument.Id, out var slot));
         return ([universe.Specs[slot]], universe.TickTables);
     }

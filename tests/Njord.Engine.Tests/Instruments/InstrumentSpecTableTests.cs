@@ -7,7 +7,8 @@ namespace Njord.Engine.Tests.Instruments;
 
 public sealed class InstrumentSpecTableTests
 {
-    private readonly InstrumentSpecTable _table = TradableUniverse.Build([Share(12), Share(1842), Share(305)]).Specs;
+    private readonly InstrumentSpecTable _table = TradableUniverse.Build(
+        [Share(12), Share(1842), Share(305)], TradingDay, TradingDay).Specs;
 
     [Fact]
     public void Slots_are_dense_in_insertion_order()
