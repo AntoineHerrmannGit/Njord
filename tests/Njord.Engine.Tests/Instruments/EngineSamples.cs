@@ -14,7 +14,7 @@ internal static class EngineSamples
     public static readonly ValidityPeriod Listing = ValidityPeriod.Since(Timestamp.UnixEpoch);
 
     public static TradingRules Rules(decimal multiplier = 1m)
-        => new(new TickSize(Price.FromDecimal(0.01m)), Quantity.FromDecimal(1m), multiplier);
+        => new(TickTable.Constant(new TickSize(Price.FromDecimal(0.01m))), Quantity.FromDecimal(1m), multiplier);
 
     public static Instrument Share(int id, TradingRules? trading = null, ValidityPeriod? listing = null)
         => new(

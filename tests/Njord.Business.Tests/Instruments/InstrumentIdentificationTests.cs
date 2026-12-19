@@ -94,7 +94,7 @@ public sealed class InstrumentIdentificationTests
             _usd,
             QuoteConvention.Price,
             ValidityPeriod.Since(At(2012, 5, 18)),
-            new TradingRules(new TickSize(Price.FromDecimal(0.01m)), Quantity.FromDecimal(1m), 1m),
+            new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.01m))), Quantity.FromDecimal(1m), 1m),
             new EquityTerms(EquityKind.CommonStock));
 
     private static InstrumentId[] Resolve(IEnumerable<IdentifierMapping> mappings, InstrumentIdentifier identifier, Timestamp asOf)

@@ -16,7 +16,8 @@ internal static class InstrumentSamples
     public static readonly Currency Usd = new("USD");
     public static readonly Currency Eur = new("EUR");
     public static readonly ValidityPeriod Listing = ValidityPeriod.Since(new Timestamp(1_000));
-    public static readonly TradingRules ShareRules = new(new TickSize(Price.FromDecimal(0.01m)), Quantity.FromDecimal(1m), 1m);
+    public static readonly TradingRules ShareRules =
+        new(TickTable.Constant(new TickSize(Price.FromDecimal(0.01m))), Quantity.FromDecimal(1m), 1m);
     public static readonly RateIndex Estr = new("ESTR", Eur, Tenor.Overnight, DayCountConvention.Act360);
     public static readonly RateIndex Euribor6M = new("EURIBOR-6M", Eur, new Tenor(6, TenorUnit.Month), DayCountConvention.Act360);
     public static readonly RateIndex Sofr = new("SOFR", Usd, Tenor.Overnight, DayCountConvention.Act360);
