@@ -17,7 +17,7 @@ public sealed record FutureTerms : InstrumentTerms
         ContractMonth = contractMonth;
         LastTradingDate = lastTradingDate;
         Settlement = Guard.Defined(settlement);
-        Underlying = underlying is { } id ? Guard.Assigned(id, nameof(underlying)) : null;
+        Underlying = underlying is null ? null : Guard.Assigned(underlying.Value, nameof(underlying));
     }
 
     /// <inheritdoc />

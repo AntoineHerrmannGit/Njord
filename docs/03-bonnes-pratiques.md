@@ -99,6 +99,14 @@ public Timestamp Now
 public Timestamp Now => new(_nowNanoseconds);
 ```
 - Expressions *switch* et *pattern matching* plutôt que des chaînes de `if`/`else if`.
+- **Lisibilité humaine d'abord.** Le code doit se lire sans effort par un humain : entre deux écritures équivalentes, choisir la plus explicite, même si elle est plus longue. Pas de syntaxe astucieuse quand une forme simple dit la même chose (motifs imbriqués, `{ }` pour « non nul », opérateurs enchaînés) ; un motif compliqué se remplace par une conversion explicite (`??`, variable intermédiaire nommée). Le hot path ne fait pas exception : un gain de performance qui coûte en lisibilité doit être mesuré par un benchmark et commenté.
+```csharp
+// Oui
+FutureTerms future => future.Underlying ?? InstrumentId.None,
+
+// Non
+FutureTerms { Underlying: { } underlying } => underlying,
+```
 - Pas de nombres magiques : constantes nommées ou paramètres de configuration.
 
 ---
@@ -326,6 +334,7 @@ public void Order_exceeding_max_position_is_rejected()
 - [ ] La PR a une seule intention et référence une exigence ou un ADR.
 - [ ] Les règles de couches sont respectées ; aucune nouvelle dépendance non autorisée.
 - [ ] Un type par fichier, aucun type imbriqué, visibilité minimale, `sealed` par défaut.
+- [ ] Le code se lit sans effort ; aucune écriture astucieuse là où une forme explicite suffit.
 - [ ] Membres regroupés en régions business (aucune région technique), si la taille du type le justifie.
 - [ ] Les erreurs suivent le §6 (exception pour un bug, résultat pour un échec attendu).
 - [ ] Pas d'`async` sur le hot path ; `CancellationToken` propagé ailleurs ; aucun appel bloquant.
@@ -362,3 +371,4 @@ public void Order_exceeding_max_position_is_rejected()
 | 19/12/2026 | Expression body : le `=>` d'un membre commence toujours une nouvelle ligne indentée ; lambdas et expressions *switch* exclues. |
 | 19/12/2026 | Merge d'une pull request dans `main` bloqué tant que le check `CI passed` (build, tests, format sur Windows et Linux) n'est pas vert ; branche `main` protégée. |
 | 19/12/2026 | Branche d'une pull request supprimée au merge, sur GitHub (automatique) et en local. |
+| 19/12/2026 | Lisibilité humaine d'abord : l'écriture la plus explicite l'emporte ; une optimisation qui nuit à la lisibilité doit être mesurée et commentée. |

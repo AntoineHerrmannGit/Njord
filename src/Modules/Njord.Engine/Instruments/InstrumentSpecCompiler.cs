@@ -18,7 +18,8 @@ public static class InstrumentSpecCompiler
         ArgumentNullException.ThrowIfNull(instrument);
         spec = default;
 
-        if (instrument.Trading is not { } trading)
+        var trading = instrument.Trading;
+        if (trading is null)
         {
             rejection = Reject(instrument, InstrumentRejectionReason.NotTradable, "The instrument has no trading rules.");
             return false;
@@ -65,8 +66,14 @@ public static class InstrumentSpecCompiler
             _ => null,
         };
 
+        if (lastTradingDate is null)
+        {
+            return endOfListing;
+        }
+
         // Until trading calendars give closing times, a derivative trades until the end of its last day, in UTC.
-        return lastTradingDate is { } date && EndOfDay(date) < endOfListing ? EndOfDay(date) : endOfListing;
+        var endOfLastTradingDay = EndOfDay(lastTradingDate.Value);
+        return endOfLastTradingDay < endOfListing ? endOfLastTradingDay : endOfListing;
     }
 
     private static Timestamp EndOfDay(DateOnly date)
@@ -76,7 +83,7 @@ public static class InstrumentSpecCompiler
         => terms switch
         {
             OptionTerms option => option.Underlying,
-            FutureTerms { Underlying: { } underlying } => underlying,
+            FutureTerms future => future.Underlying ?? InstrumentId.None,
             _ => InstrumentId.None,
         };
 

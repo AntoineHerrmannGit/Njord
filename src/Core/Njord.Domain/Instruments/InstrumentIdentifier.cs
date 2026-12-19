@@ -45,7 +45,7 @@ public sealed record InstrumentIdentifier
 
     /// <summary>Scheme, value and venue, e.g. <c>TICKER:AAPL@XNAS</c>.</summary>
     public override string ToString()
-        => Venue is { } venue ? $"{Scheme}:{Value}@{venue}" : $"{Scheme}:{Value}";
+        => Venue is null ? $"{Scheme}:{Value}" : $"{Scheme}:{Value}@{Venue}";
 
     private static string? FindError(IdentifierScheme scheme, string value, Venue? venue)
     {

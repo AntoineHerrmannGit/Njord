@@ -19,6 +19,9 @@ Pre-trade trading desk desktop application in C# (.NET 10, Avalonia, Windows + L
 - Errors: exceptions for bugs, explicit result types for expected business failures.
 - Async for I/O and UI only; propagate `CancellationToken`; never `.Result` / `.Wait()`.
 - Interfaces at boundaries (ports, I/O, clock, extensions) or for test substitution; constructor injection only; no service locator.
+- **Human readability first**: between equivalent forms, write the most explicit one, even if longer; no clever syntax
+  (nested patterns, `{ }` for non-null) where a plain form says the same. A readability cost on the hot path needs a
+  benchmark and a comment.
 - **Expression-bodied members**: `=>` always starts a new indented line, never on the declaration line (methods, properties, accessors, constructors, operators, local functions; lambdas and switch arms excluded).
 - Immutable by default (`record`, `readonly record struct`); classes `sealed` by default; `internal` by default.
 - Every feature needs **technical tests** (unit) **and business tests** (cross-cutting, Given/When/Then, in `tests/Njord.Business.Tests`). xUnit, hand-written fakes, deterministic.
