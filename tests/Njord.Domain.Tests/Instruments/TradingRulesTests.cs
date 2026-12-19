@@ -1,5 +1,6 @@
 using Njord.Domain.Instruments;
 using Njord.Domain.Numerics;
+using Njord.Domain.Tests.Calendars;
 
 namespace Njord.Domain.Tests.Instruments;
 
@@ -15,6 +16,15 @@ public sealed class TradingRulesTests
         Assert.Equal(_cent, rules.TickTable);
         Assert.Equal(Quantity.FromDecimal(100m), rules.LotSize);
         Assert.Equal(50m, rules.Multiplier);
+    }
+
+    [Fact]
+    public void Rules_without_calendar_trade_continuously_and_keep_a_given_calendar()
+    {
+        var calendar = CalendarSamples.NewYork();
+
+        Assert.Null(new TradingRules(_cent, Quantity.FromDecimal(1m), 1m).Calendar);
+        Assert.Same(calendar, new TradingRules(_cent, Quantity.FromDecimal(1m), 1m, calendar).Calendar);
     }
 
     [Fact]

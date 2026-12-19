@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Njord.Domain.Calendars;
 using Njord.Domain.Instruments;
 using Njord.Domain.Instruments.Terms;
 using Njord.Domain.Numerics;
@@ -56,7 +57,8 @@ public sealed class InstrumentSpecTests
 
     private static InstrumentSpec OptionSpec()
         => new(
-            Id, Nasdaq, Usd, AssetClass.Option, QuoteConvention.Price, new TickTableId(3), Quantity.FromDecimal(1m),
+            Id, Nasdaq, Usd, AssetClass.Option, QuoteConvention.Price, new TickTableId(3), new TradingCalendarId(2),
+            Quantity.FromDecimal(1m),
             new Multiplier(100 * Multiplier.Scale), new Timestamp(10_000), Underlying, Price.FromDecimal(150m), OptionRight.Put,
             ExerciseStyle.American, Currency.None, Currency.None);
 }

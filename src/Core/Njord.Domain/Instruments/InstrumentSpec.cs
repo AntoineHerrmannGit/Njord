@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Njord.Domain.Calendars;
 using Njord.Domain.Instruments.Terms;
 using Njord.Domain.Numerics;
 using Njord.Domain.Time;
@@ -26,6 +27,7 @@ public readonly record struct InstrumentSpec
         AssetClass assetClass,
         QuoteConvention quotation,
         TickTableId tickTable,
+        TradingCalendarId calendar,
         Quantity lotSize,
         Multiplier multiplier,
         Timestamp tradableUntil,
@@ -42,6 +44,7 @@ public readonly record struct InstrumentSpec
         _assetClass = (byte)assetClass;
         _quotation = (byte)quotation;
         TickTable = tickTable;
+        Calendar = calendar;
         LotSize = lotSize;
         Multiplier = multiplier;
         TradableUntil = tradableUntil;
@@ -73,13 +76,19 @@ public readonly record struct InstrumentSpec
     /// <summary>Tick table of the instrument in the session <see cref="TickTableSet"/>, for order validation and rounding.</summary>
     public TickTableId TickTable { get; }
 
+    /// <summary>
+    /// Trading hours of the instrument in the session <see cref="TradingSessionSet"/>; <see cref="TradingCalendarId.Continuous"/>
+    /// when it trades at any time.
+    /// </summary>
+    public TradingCalendarId Calendar { get; }
+
     /// <summary>Quantity step, for order validation.</summary>
     public Quantity LotSize { get; }
 
     /// <summary>Value of one point of price for one unit of quantity.</summary>
     public Multiplier Multiplier { get; }
 
-    /// <summary>End of trading, excluded: end of the last trading day of a derivative, or end of listing.</summary>
+    /// <summary>End of trading, excluded: close of the last trading day of a derivative, or end of listing.</summary>
     public Timestamp TradableUntil { get; }
 
     /// <summary>Underlying of an option or a future; <see cref="InstrumentId.None"/> otherwise.</summary>
@@ -102,7 +111,10 @@ public readonly record struct InstrumentSpec
     /// <summary>Quote currency of an FX pair; <see cref="Currency.None"/> otherwise.</summary>
     public Currency QuoteCurrency { get; }
 
-    /// <summary>True while the instrument can still trade at <paramref name="time"/>.</summary>
+    /// <summary>
+    /// True while the instrument can still trade at <paramref name="time"/>: before its expiry or delisting. Whether its
+    /// market is in session is checked with <see cref="TradingSessionSet.IsOpen"/>.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public bool IsTradableAt(Timestamp time)
         => time < TradableUntil;

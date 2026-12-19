@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Njord.Domain.Calendars;
 using Njord.Domain.Instruments;
 using Njord.Domain.Instruments.Terms;
 using Njord.Domain.Numerics;
@@ -13,15 +14,20 @@ namespace Njord.Engine.Instruments;
 public static class InstrumentSpecCompiler
 {
     /// <summary>Compiles <paramref name="instrument"/>; false, with the rejection, when it cannot be traded.</summary>
-    /// <remarks>The tick table of a compiled instrument is registered in <paramref name="tickTables"/>.</remarks>
+    /// <remarks>
+    /// The tick table and the trading calendar of a compiled instrument are registered in <paramref name="tickTables"/>
+    /// and <paramref name="calendars"/>.
+    /// </remarks>
     public static bool TryCompile(
         Instrument instrument,
         TickTableCatalog tickTables,
+        TradingCalendarCatalog calendars,
         out InstrumentSpec spec,
         [NotNullWhen(false)] out InstrumentRejection? rejection)
     {
         ArgumentNullException.ThrowIfNull(instrument);
         ArgumentNullException.ThrowIfNull(tickTables);
+        ArgumentNullException.ThrowIfNull(calendars);
         spec = default;
 
         var trading = instrument.Trading;
@@ -49,9 +55,10 @@ public static class InstrumentSpecCompiler
             instrument.AssetClass,
             instrument.Quotation,
             tickTables.Register(trading.TickTable),
+            calendars.Register(trading.Calendar),
             trading.LotSize,
             multiplier,
-            TradableUntil(instrument),
+            TradableUntil(instrument, trading.Calendar),
             Underlying(instrument.Terms),
             option?.Strike ?? Price.Undefined,
             option?.Right ?? OptionRight.None,
@@ -62,7 +69,7 @@ public static class InstrumentSpecCompiler
         return true;
     }
 
-    private static Timestamp TradableUntil(Instrument instrument)
+    private static Timestamp TradableUntil(Instrument instrument, TradingCalendar? calendar)
     {
         var endOfListing = instrument.Listing.Until ?? Timestamp.MaxValue;
         DateOnly? lastTradingDate = instrument.Terms switch
@@ -77,13 +84,23 @@ public static class InstrumentSpecCompiler
             return endOfListing;
         }
 
-        // Until trading calendars give closing times, a derivative trades until the end of its last day, in UTC.
-        var endOfLastTradingDay = EndOfDay(lastTradingDate.Value);
+        var endOfLastTradingDay = EndOfLastTradingDay(lastTradingDate.Value, calendar);
         return endOfLastTradingDay < endOfListing ? endOfLastTradingDay : endOfListing;
     }
 
-    private static Timestamp EndOfDay(DateOnly date)
-        => Timestamp.FromDateTime(date.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+    private static Timestamp EndOfLastTradingDay(DateOnly lastTradingDate, TradingCalendar? calendar)
+    {
+        if (calendar is null)
+        {
+            // Without trading hours, a derivative trades until the end of its last day, in UTC.
+            return Timestamp.FromDateTime(lastTradingDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        }
+
+        // A last trading date falling on a holiday moves back to the trading day before it.
+        var lastTradingDay = calendar.TradingDayOnOrBefore(lastTradingDate);
+        var close = calendar.CloseOn(lastTradingDay);
+        return close ?? throw new InvalidOperationException($"The trading day {lastTradingDay} of {calendar} has no close.");
+    }
 
     private static InstrumentId Underlying(InstrumentTerms terms)
         => terms switch

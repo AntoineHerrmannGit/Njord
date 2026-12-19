@@ -17,6 +17,7 @@ public sealed class TradableUniverseTests
     private static readonly Currency _usd = new("USD");
     private static readonly Currency _eur = new("EUR");
     private static readonly ValidityPeriod _listing = ValidityPeriod.Since(Timestamp.UnixEpoch);
+    private static readonly DateOnly _tradingDay = new(2026, 12, 18);
 
     [Fact]
     public void Session_trades_the_tradable_universe_and_reports_what_it_leaves_out()
@@ -29,7 +30,7 @@ public sealed class TradableUniverseTests
         var researchOnly = Share(3, null);
 
         // When the session builds its tradable universe
-        var universe = TradableUniverse.Build([share, index, researchOnly]);
+        var universe = TradableUniverse.Build([share, index, researchOnly], _tradingDay, _tradingDay);
 
         // Then only the share can be traded, and the two others are reported with their reason for the user interface
         Assert.True(universe.Specs.TryGetSlot(share.Id, out _));
@@ -53,7 +54,7 @@ public sealed class TradableUniverseTests
             new InstrumentId(11), "E-mini S&P 500 March 2027", new Venue("XCME"), _usd, QuoteConvention.Price, _listing,
             new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.25m))), Quantity.FromDecimal(1m), 50m),
             new FutureTerms("ES", new ContractMonth(2027, 3), new DateOnly(2027, 3, 19), SettlementMethod.Cash, new InstrumentId(2)));
-        var specs = TradableUniverse.Build([oat, es]).Specs;
+        var specs = TradableUniverse.Build([oat, es], _tradingDay, _tradingDay).Specs;
 
         // When the hot path computes the exposure of 10 bonds at 99.50 and of 2 contracts at 6 000
         var bondExposure = Spec(specs, oat.Id).ExposureOf(Price.FromDecimal(99.50m), Quantity.FromDecimal(10m));
@@ -69,7 +70,7 @@ public sealed class TradableUniverseTests
     {
         // Given a share in the universe and an exposure limit of 1 000 000 USD, converted once at session start
         var rules = new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.01m))), Quantity.FromDecimal(1m), 1m);
-        var specs = TradableUniverse.Build([Share(1, rules)]).Specs;
+        var specs = TradableUniverse.Build([Share(1, rules)], _tradingDay, _tradingDay).Specs;
         var limit = Exposure.FromDecimal(1_000_000m);
 
         // When orders of 10 000 shares at 100.00 and at 100.01 are checked
@@ -89,7 +90,7 @@ public sealed class TradableUniverseTests
             new InstrumentId(11), "E-mini S&P 500 March 2027", new Venue("XCME"), _usd, QuoteConvention.Price, _listing,
             new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.25m))), Quantity.FromDecimal(1m), 50m),
             new FutureTerms("ES", new ContractMonth(2027, 3), new DateOnly(2027, 3, 19), SettlementMethod.Cash, null));
-        var spec = Spec(TradableUniverse.Build([es]).Specs, es.Id);
+        var spec = Spec(TradableUniverse.Build([es], _tradingDay, _tradingDay).Specs, es.Id);
 
         // When an order is checked on that day and on the next
         // Then it can trade on its last day, and no longer the day after
