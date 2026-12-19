@@ -43,4 +43,5 @@ dotnet format Njord.slnx --verify-no-changes
 - Trunk-based: short branch per task (`feature/`, `fix/`…), pull request into `main`, Conventional Commits.
 - Before proposing a PR: build, all tests and `dotnet format --verify-no-changes` must pass locally.
 - `main` is protected: a PR merges only when the required `CI passed` check is green (build, tests and format on Windows and Linux). Never push directly to `main`.
+- Merged branches are deleted: GitHub deletes the remote branch on merge; locally, run `git switch main`, `git pull` (`fetch.prune` is on) and `git branch -d <branch>`. Start each task from an up-to-date `main`.
 - Generated code is reviewed by a human before merge, especially hot path, pricing, risk and order execution.

@@ -295,6 +295,7 @@ public void Order_exceeding_max_position_is_rejected()
 - Une **branche courte par tâche** : `feature/<sujet>`, `fix/<sujet>`, `refactor/<sujet>`, `docs/<sujet>`. Elle vit quelques jours au plus.
 - Intégration uniquement par **pull request**, après CI verte et revue.
 - **Merge bloqué tant que la CI n'est pas verte** : la branche `main` est protégée sur GitHub. Le check obligatoire `CI passed` n'est vert que si le build, tous les tests et la vérification du formatage réussissent sous Windows et sous Linux. Pas de push direct sur `main`. *(bloquant : protection de branche GitHub)*
+- **Branche supprimée au merge** : GitHub supprime automatiquement la branche distante d'une pull request mergée. En local, `fetch.prune` retire les références distantes disparues, et la branche locale est supprimée après le merge (`git switch main`, `git pull`, `git branch -d <branche>`).
 - Messages au format **Conventional Commits**, en anglais : `feat(data): add gap detection to quality check`, `fix(risk): reject orders above max notional`.
 - Une pull request = une intention ; elle référence l'exigence ou l'ADR concerné.
 
@@ -360,3 +361,4 @@ public void Order_exceeding_max_position_is_rejected()
 | 18/12/2026 | Régions business pour la lisibilité : membres regroupés par capacité métier, régions techniques interdites, pas d'imbrication, pas de régions dans les petits types. |
 | 19/12/2026 | Expression body : le `=>` d'un membre commence toujours une nouvelle ligne indentée ; lambdas et expressions *switch* exclues. |
 | 19/12/2026 | Merge d'une pull request dans `main` bloqué tant que le check `CI passed` (build, tests, format sur Windows et Linux) n'est pas vert ; branche `main` protégée. |
+| 19/12/2026 | Branche d'une pull request supprimée au merge, sur GitHub (automatique) et en local. |
