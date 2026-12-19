@@ -49,3 +49,19 @@ jobs:
 
       - name: Format check
         run: dotnet format Njord.slnx --verify-no-changes --no-restore
+
+  # Single required status check for branch protection: green only if every matrix job succeeded.
+  # Its name stays stable when the matrix changes, so the protection rule never needs updating.
+  ci-passed:
+    name: CI passed
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check build results
+        if: needs.build.result != 'success'
+        run: |
+          echo "Build and test result: ${{ needs.build.result }}"
+          exit 1
+      - name: All checks succeeded
+        run: echo "All build and test jobs succeeded."
