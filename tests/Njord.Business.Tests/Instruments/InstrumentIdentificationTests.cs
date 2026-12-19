@@ -1,4 +1,6 @@
 using Njord.Domain.Instruments;
+using Njord.Domain.Instruments.Terms;
+using Njord.Domain.Numerics;
 using Njord.Domain.Time;
 
 namespace Njord.Business.Tests.Instruments;
@@ -85,7 +87,15 @@ public sealed class InstrumentIdentificationTests
     }
 
     private static Instrument Listing(InstrumentId id, Venue venue)
-        => new(id, "Meta Platforms Inc. class A", AssetClass.Equity, venue, _usd, ValidityPeriod.Since(At(2012, 5, 18)));
+        => new(
+            id,
+            "Meta Platforms Inc. class A",
+            venue,
+            _usd,
+            QuoteConvention.Price,
+            ValidityPeriod.Since(At(2012, 5, 18)),
+            new TradingRules(new TickSize(Price.FromDecimal(0.01m)), Quantity.FromDecimal(1m), 1m),
+            new EquityTerms(EquityKind.CommonStock));
 
     private static InstrumentId[] Resolve(IEnumerable<IdentifierMapping> mappings, InstrumentIdentifier identifier, Timestamp asOf)
         => mappings
