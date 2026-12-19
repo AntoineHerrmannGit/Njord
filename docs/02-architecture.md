@@ -1,0 +1,495 @@
+# Njord — Architecture logicielle
+
+| | |
+|---|---|
+| **Statut** | Version 1, issue de l'atelier d'architecture du 17/12/2026 |
+| **Entrée** | [01-cadrage-business.md](01-cadrage-business.md) : les identifiants d'exigences (`DATA-04`, `NF-01`…) y renvoient. |
+| **Diagrammes** | Dossier [diagrams/](diagrams/), au format Graphviz DOT : `architecture-logicielle.dot` (projets et références), `runtime-00` à `runtime-05` (vue d'ensemble, market data, recherche et analyse, scripting et backtest, optimisation, trading live). |
+| **Usage** | Guideline d'implémentation. Toute dérogation à une décision de ce document est consignée dans le journal des décisions (§16). |
+
+---
+
+## 1. Principes directeurs
+
+1. **Une stratégie, un code, trois modes.** Backtest, trading simulé et live exécutent le même code de stratégie avec les mêmes composants. Seuls changent les adaptateurs branchés : source de données, horloge, lieu d'exécution.
+2. **Le hot path est sacré.** Le chemin tick → stratégie → risque → ordre vit dans un seul processus, ne traverse aucun IPC, n'alloue pas de mémoire et ne bloque jamais (`NF-01`).
+3. **Hexagonal par modules.** Un noyau de domaine pur et des modules métier qui exposent des **ports** (interfaces). Connecteurs, stockage et interface sont des **adaptateurs** remplaçables.
+4. **Dépendances minimales.** Tout ce qui est cœur de métier est développé en interne. Une dépendance externe est justifiée, isolée derrière une abstraction et listée au §14 (`NF-06`).
+5. **Tout est un événement.** Les ordres, exécutions et actions sont des événements journalisés. L'état (positions, P&L) en est dérivé : l'audit, la reprise après crash et le rejeu en découlent naturellement.
+6. **Ouvert à l'extension, fermé à la modification.** Ajouter un connecteur, un backend de stockage, un modèle de pricing ou un plugin ne modifie pas le cœur (`NF-07`).
+
+---
+
+## 2. Vue d'ensemble
+
+### 2.1 Processus
+
+```mermaid
+flowchart LR
+    subgraph UI["Processus UI (Avalonia)"]
+        Plugins["Plugins d'interface<br/>Data manager · Charting · Strategy studio · Trading & monitoring"]
+    end
+
+    subgraph Host["Processus Host"]
+        Services["Services<br/>Data · Référentiel · Persistance · Pricing · Monitoring · Supervision"]
+        Connectors1["Connecteurs data<br/>(historique)"]
+    end
+
+    subgraph Live["Processus Live (hot path)"]
+        Pipeline["Pipeline Disruptor<br/>Feed → Carnet → Stratégies → Risque → Routage"]
+        Connectors2["Connecteurs temps réel<br/>data + brokers"]
+    end
+
+    subgraph Workers["Workers (à la demande)"]
+        BT["Backtests · Optimisation"]
+    end
+
+    Py["Processus Python<br/>(optionnel)"]
+
+    Bus{{"Message bus maison<br/>named pipes / sockets Unix"}}
+
+    UI <--> Bus
+    Host <--> Bus
+    Live <--> Bus
+    Workers <--> Bus
+    Py <--> Bus
+    Connectors2 <--> Pipeline
+```
+
+| Processus | Rôle | Cycle de vie | Jalon |
+|---|---|---|---|
+| **UI** | Interface Avalonia, plugins d'interface. Ne fait aucun calcul métier lourd. | Lancé par l'utilisateur ; démarre le Host s'il ne tourne pas. Peut être fermé ou planter sans effet sur les autres processus. | J1 |
+| **Host** | Services partagés : ingestion et stockage de market data, référentiel, persistance, pricing à la demande, monitoring, supervision des workers. Lance et surveille les workers. | Démarré par l'UI ou en mode headless (service). | J1 |
+| **Live** | Le **hot path complet** : connecteurs temps réel (data et brokers), carnet, stratégies live, risque pré-trade, gestion des ordres, journal d'événements. | Processus dédié et indépendant. Il continue de trader si l'UI ou le Host tombent. Il reprend son état en rejouant son journal. | J2 |
+| **Workers** | Backtests et optimisation, un processus par lot de calcul. Isolent les stratégies non fiables et exploitent tous les cœurs (`OPT-04`). | Créés à la demande par le Host, détruits en fin de tâche. | J1 |
+| **Python** | Prototypage et notebooks via un client du bus (`STRAT-04`). | Optionnel, lancé par l'utilisateur. | J2 |
+
+Tous les processus tournent sur le même poste (`NF-05`). En J1, la topologie se limite à UI, Host et Workers.
+
+### 2.2 Ce qui passe par le bus, et ce qui n'y passe pas
+
+| Passe par le bus | Ne passe **jamais** par le bus |
+|---|---|
+| Commandes de l'UI (lancer un backtest, démarrer une stratégie, envoyer un ordre manuel) | Le chemin tick → stratégie → risque → ordre dans Live |
+| Flux d'affichage vers l'UI (prix, ordres, positions, P&L), **dédoublonnés et limités en fréquence** | Les échanges entre étapes du pipeline Disruptor |
+| Requêtes de données entre processus (historique, référentiel, résultats) | La lecture en masse de market data : les workers et Python lisent directement les fichiers du store |
+| Événements de monitoring, alertes, journaux | |
+
+---
+
+## 3. Message bus
+
+Bus **développé en interne** (`ADR-002`), sans dépendance externe.
+
+| Aspect | Décision |
+|---|---|
+| Transport | Local uniquement : *named pipes* sous Windows, *sockets Unix* sous Linux, derrière une abstraction `ITransport`. Un transport TCP pourra être ajouté plus tard sans changer le reste. |
+| Topologie | Le Host porte le **routeur** du bus : chaque processus s'y connecte. Live dispose aussi d'un canal direct avec l'UI pour rester pilotable si le Host tombe (commandes critiques : kill switch, arrêt de stratégie). |
+| Patterns | *Publish/subscribe* par sujet (topics hiérarchiques, ex. `md.bar.{instrumentId}`, `live.order.{strategyId}`), *request/response* avec corrélation et timeout, *commandes* avec accusé de réception. |
+| Sérialisation | **Binaire maison**, sans réflexion, générée ou écrite à la main par message. Chaque message porte un identifiant de type et une version de schéma. Le format est documenté, pour que le client Python puisse l'implémenter. |
+| Contrats | Tous les messages sont déclarés dans un projet `Njord.Contracts`, partagé par tous les processus. |
+| Contre-pression | Les flux d'affichage sont **conflatés** : seule la dernière valeur par clé est conservée si le consommateur est lent. L'UI ne peut donc jamais ralentir un producteur. Les commandes et événements métier ne sont jamais conflatés. |
+| Fiabilité | Reconnexion automatique, heartbeats, détection de processus mort. Après une reconnexion, l'abonné demande un *snapshot* puis reçoit les mises à jour. |
+
+---
+
+## 4. Hot path (processus Live)
+
+### 4.1 Pipeline
+
+Implémentation **maison d'anneaux de type Disruptor** (`ADR-003`) : buffers circulaires pré-alloués, séquences sans verrou, un thread dédié par étape.
+
+```mermaid
+flowchart LR
+    Feed["Feed handlers<br/>(connecteurs data)"] --> R1[(Ring entrée)]
+    R1 --> Norm["Normalisation<br/>+ carnet"]
+    Norm --> Strat["Stratégies"]
+    Strat --> Risk["Risque pré-trade"]
+    Risk --> OMS["OMS + routage"]
+    OMS --> Venue["Connecteurs broker / FIX<br/>ou venue simulée"]
+    Venue -- "accusés, exécutions" --> R1
+    R1 -.-> J["Journal d'événements<br/>(consommateur hors chemin critique)"]
+    R1 -.-> Pub["Publication bus<br/>(conflatée)"]
+```
+
+### 4.2 Règles du hot path
+
+- **Zéro allocation en régime établi** : événements sous forme de `struct` dans les slots pré-alloués de l'anneau, pools d'objets, aucun LINQ, aucune closure, aucun `async`, aucune chaîne formatée.
+- **Aucune I/O synchrone** : le journal, la publication sur le bus et les logs sont des **consommateurs** de l'anneau, exécutés sur leurs propres threads.
+- **Threads dédiés** à attente active configurable (*busy-spin*, *yield* ou *blocking*), avec affinité CPU quand l'OS le permet.
+- **GC** : Server GC, mode `SustainedLowLatency` pendant les séances de trading, heap pré-dimensionné.
+- **Instrumentation** : chaque étape horodate l'événement (compteur haute résolution). Les latences par étape sont agrégées hors du chemin critique (`NF-02`).
+- **Mesure continue** : des benchmarks BenchmarkDotNet surveillent la latence et les allocations de chaque étape et échouent en cas de régression.
+
+### 4.3 Mode déterministe
+
+Chaque étape du pipeline est un **handler pur**, indépendant de la façon dont il est appelé. Le même enchaînement de handlers tourne de deux manières :
+
+- **Live** : un thread par étape, reliés par les anneaux ;
+- **Replay** (backtest, rejeu) : appel **séquentiel et mono-thread** des mêmes handlers, piloté par l'horloge simulée.
+
+C'est la garantie centrale de continuité entre backtest et live (`STRAT-02`) et de reproductibilité (`BT-08`, `NF-10`).
+
+---
+
+## 5. Continuité entre backtest, simulation et live
+
+| Port | Backtest (Worker) | Trading simulé (Live) | Live (Live) |
+|---|---|---|---|
+| `IClock` | Horloge simulée, avancée par les événements | Horloge réelle | Horloge réelle |
+| `IMarketDataFeed` | Rejeu depuis le store | Flux temps réel (vendor) | Flux temps réel (vendor ou broker) |
+| `IExecutionVenue` | Venue simulée (modèles de remplissage et de coûts) | Venue simulée (mêmes modèles) | Connecteur broker / FIX |
+| `IEventJournal` | En mémoire ou fichier de résultat | Fichier journal | Fichier journal |
+| Pipeline | Mode replay | Mode live | Mode live |
+
+La stratégie, les indicateurs, le risque pré-trade et l'OMS sont **les mêmes composants** dans les trois colonnes.
+
+---
+
+## 6. Modules (architecture hexagonale)
+
+### 6.1 Noyau de domaine — `Njord.Domain`
+
+Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondamentaux partagés par tous les modules :
+
+- **Temps** : `Timestamp`, un entier 64 bits en nanosecondes UTC (`ADR-010`).
+- **Numérique** : `Price` et `Quantity` en virgule fixe 64 bits, mis à l'échelle du pas de cotation de l'instrument (`ADR-009`).
+- **Instruments** : `InstrumentId`, définitions par classe d'actifs, `Currency`, `Venue`, calendriers de cotation.
+- **Trading** : ordres, exécutions, positions, et les **événements** correspondants.
+- **Ports transverses** : `IClock`.
+
+### 6.2 Modules métier
+
+| Module | Responsabilité | Ports principaux (exemples) | Exigences |
+|---|---|---|---|
+| `Njord.Data` | Ingestion, cache, stockage et rejeu de market data ; qualité ; agrégation | `IHistoricalDataProvider`, `IMarketDataFeed`, `IMarketDataStore`, `IStorageBackend` | DATA-01…14 |
+| `Njord.Reference` | Référentiel d'instruments, OST, rolls, calendriers | `IReferenceDataStore`, `IReferenceDataProvider` | DATA-09, DATA-10 |
+| `Njord.Analytics` | Indicateurs et statistiques, partagés par les graphiques et les stratégies | — (bibliothèque pure) | ANA-02, ANA-04 |
+| `Njord.Pricing` | Modèles de pricing, grecs, courbes, surfaces, calibration | `IPricingModel`, `ICurveBuilder`, `IVolSurfaceBuilder` | PRC-01…06 |
+| `Njord.Strategy` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `IStrategy`, `IStrategyContext`, `IStrategyCompiler` | STRAT-02, 03, 06, 07 |
+| `Njord.Engine` | Pipeline Disruptor, modes live et replay, handlers | `IEventHandler<T>` | NF-01, STRAT-02 |
+| `Njord.Backtest` | Moteurs événementiel et vectorisé, modèles de remplissage et de coûts, rapports | `IFillModel`, `ICostModel` | BT-01…09 |
+| `Njord.Optimization` | Recherche de paramètres, walk-forward, validation, allocation de portefeuille, répartition sur workers | `IOptimizer`, `IObjective` | OPT-01…05 |
+| `Njord.Execution` | OMS, ordres et états, routage, venue simulée, rapprochement | `IExecutionVenue`, `IOrderRouter` | TRD-01…09 |
+| `Njord.Risk` | Contrôles pré-trade, P&L, expositions, VaR, stress | `IPreTradeCheck`, `IPnlCalculator` | RSK-01…06 |
+| `Njord.Monitoring` | Métriques, latences, santé, alertes | `IAlertRule`, `INotifier` | MON-01…05 |
+| `Njord.Security` | **Points d'insertion uniquement** : implémentations par défaut sans effet | `ISecretProvider`, `IAccessPolicy`, `IAuditLog` | NF-08 |
+
+### 6.3 Couches et règles de dépendance
+
+Objectif : **aucune dépendance croisée entre le métier et la technique**. Le métier ne référence jamais un projet technique, de présentation ou un host. Le graphe complet des références de projet est dans [diagrams/architecture-logicielle.dot](diagrams/architecture-logicielle.dot).
+
+| Couche | Projets | Peut référencer |
+|---|---|---|
+| **Noyau** | `Njord.Domain` | rien |
+| **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Risk`, `Monitoring`, `Security` | Noyau, autres modules métier (ports uniquement) |
+| **Contrats d'application** | `Njord.Contracts`, `Njord.Plugins.Abstractions` | Noyau |
+| **Technique** | `Njord.Bus`, `Njord.Storage`, `Njord.Platform`, `Njord.Scripting`, `Njord.Connector.*` | Noyau, contrats, ports du métier, autres projets techniques |
+| **Présentation** | `Njord.Ui.Core`, `Njord.Ui.Controls`, `Njord.Plugin.*` | Noyau, contrats, technique, bibliothèques métier pures (`Analytics`) |
+| **Hosts** | `Njord.App`, `Njord.Host`, `Njord.Live`, `Njord.Worker` | tout, pour composer ; jamais référencés |
+
+Références entre modules métier (graphe acyclique) :
+
+| Module | Référence |
+|---|---|
+| `Optimization` | `Backtest` |
+| `Backtest` | `Engine`, `Data` |
+| `Engine` | `Strategy`, `Risk`, `Execution`, `Data` |
+| `Strategy` | `Analytics` |
+| `Risk` | `Pricing` |
+| `Data` | `Reference` |
+| `Analytics`, `Pricing`, `Reference`, `Execution`, `Monitoring`, `Security` | Noyau uniquement |
+
+Règles :
+
+- Un module métier dépend du domaine et, si nécessaire, des **ports** d'autres modules, jamais de leurs implémentations.
+- Les adaptateurs techniques implémentent les ports : `Storage` → `IMarketDataStore`, `IReferenceDataStore`, `IEventJournal` ; `Scripting` → `IStrategyCompiler` ; connecteurs → fournisseurs de données et venues.
+- Plugins et connecteurs sont **chargés dynamiquement** : aucun host ne les référence à la compilation.
+- La présentation ne parle au métier que par le bus (`Contracts`), à l'exception des bibliothèques pures sans état (`Analytics`, pour les indicateurs incrémentaux).
+- Seul l'assemblage au démarrage (composition root de chaque processus) connaît les implémentations concrètes.
+- Ces règles sont vérifiées par des tests d'architecture automatisés (`Njord.Architecture.Tests`).
+
+---
+
+## 7. Persistance
+
+### 7.1 Market data
+
+| Aspect | Décision |
+|---|---|
+| Objectif | Constituer un historique local servant de cache : rien de ce qui a été téléchargé n'est redemandé (`DATA-04`). |
+| Exigences de format | **Lisible**, c'est-à-dire exploitable par des outils standards, Python compris, et **performant** en écriture continue et en rejeu séquentiel. Le format est caché derrière `IMarketDataStore` (`ADR-006`). |
+| Choix | Arrêté au début de l'implémentation sur la base d'un **benchmark** (écriture, rejeu tick à tick, lecture par plage). **Candidat par défaut : Parquet.** |
+| Organisation | Partitionnement par type de donnée / instrument / jour. Un catalogue indique ce qui est présent, pour savoir sans lecture ce qu'il manque à télécharger. |
+| Volumétrie | Un seul disque local en J1. Le stockage passe par `IStorageBackend` : ajouter des volumes, un NAS ou un stockage distant revient à ajouter une implémentation (`DATA-08`). |
+
+### 7.2 Autres données : fichiers maison
+
+Aucune base de données (`ADR-007`).
+
+| Donnée | Format |
+|---|---|
+| Configuration, workspaces, dashboards, paramètres de stratégie | JSON (`System.Text.Json`), lisible et éditable à la main |
+| Référentiel d'instruments | JSON par classe d'actifs, chargé et indexé en mémoire |
+| Code des stratégies et versions | Fichiers sources `.cs` ; version identifiée par l'empreinte du code et des paramètres (`STRAT-07`) |
+| Résultats de backtest et d'optimisation | Dossier par exécution : manifeste JSON, séries de résultats en format colonnaire, journal d'événements |
+| Ordres, exécutions, actions (live et simulé) | **Journal d'événements binaire, en ajout seul** (§8) |
+
+### 7.3 Arborescence des données
+
+```text
+<NjordData>/
+├── config/            configuration, workspaces, dashboards
+├── reference/         référentiel d'instruments, OST, calendriers
+├── marketdata/        store de market data (catalogue + partitions)
+├── strategies/        sources des stratégies
+├── runs/              résultats de backtests et d'optimisations
+├── journal/           journaux d'événements du Live
+└── logs/              journaux applicatifs
+```
+
+---
+
+## 8. Event sourcing des ordres et positions
+
+`ADR-015`.
+
+- Chaque fait est un événement immuable : ordre créé, envoyé, accusé, rejeté, modifié, annulé ; exécution ; action manuelle ; déclenchement d'un contrôle de risque ; changement d'état d'une stratégie.
+- Le journal est un fichier binaire en **ajout seul**, segmenté, où chaque enregistrement porte une séquence, un horodatage et une somme de contrôle. Il est écrit par un consommateur de l'anneau, hors du chemin critique.
+- **Positions, P&L et état des ordres sont des projections** du journal. Pour accélérer la reprise, un *snapshot* périodique évite de tout rejouer.
+- **Reprise après crash** : Live recharge le dernier snapshot, rejoue la fin du journal, puis se rapproche du broker (`TRD-09`, `NF-09`).
+- **Audit post-trade** (`RSK-04`) : le journal est la source unique ; les outils d'analyse le relisent.
+- Le même format sert en backtest : un résultat de backtest contient son journal, analysable avec les mêmes outils que le live.
+- `IAuditLog` (`Njord.Security`) s'appuie sur ce journal, ce qui en fait le point d'insertion de la sécurité et de la conformité futures.
+
+---
+
+## 9. Numérique et temps
+
+### 9.1 Prix et quantités (`ADR-009`)
+
+| Usage | Représentation |
+|---|---|
+| Market data, ordres, exécutions, positions | **Virgule fixe sur `long`**. L'échelle est fixée par instrument (pas de cotation, précision des quantités). Comparaisons exactes, arithmétique entière rapide, aucune allocation. |
+| Pricing, indicateurs, statistiques, optimisation | `double` |
+| Montants monétaires agrégés (P&L, cash) | Virgule fixe avec précision de la devise ; conversions de change explicites |
+
+La conversion entre virgule fixe et `double` est faite à la frontière, par des méthodes explicites (jamais de conversion implicite).
+
+### 9.2 Temps (`ADR-010`)
+
+- **Aucun code métier n'appelle `DateTime.Now` ni `DateTime.UtcNow`.** Tout passe par `IClock`, injectée : réelle en live, simulée en replay.
+- Horodatages internes : `Timestamp`, un entier 64 bits en **nanosecondes UTC**.
+- Fuseaux horaires, sessions de cotation et jours fériés relèvent du référentiel (calendriers de place) et ne servent qu'à l'affichage et aux règles de session.
+- Chaque événement de market data porte deux horodatages : celui de la place (*exchange time*) et celui de réception (*receive time*). Le backtest peut ainsi simuler la latence de réception.
+
+---
+
+## 10. Stratégies
+
+### 10.1 Compilation et chargement (`ADR-008`)
+
+- Les sources C# sont compilées par **Roslyn** dans l'application (`STRAT-01`), via le projet technique **`Njord.Scripting`**, qui implémente le port `IStrategyCompiler` du métier (`ADR-022`). Le même projet fournit autocomplétion et diagnostics à l'éditeur, ainsi que la génération de code de l'éditeur visuel.
+- L'assembly compilé est chargé dans un **`AssemblyLoadContext` déchargeable**, ce qui permet de le recharger sans redémarrer.
+- La stratégie ne voit que l'API de stratégie (`IStrategyContext`) : données, indicateurs, ordres, positions, paramètres, état, journal. Elle n'a pas accès directement aux connecteurs ni au système de fichiers.
+
+### 10.2 Mode d'exécution selon le contexte
+
+| Contexte | Exécution | Raison |
+|---|---|---|
+| Live et trading simulé | **In-process** dans Live, sur le thread de l'étape stratégies | Latence minimale (`NF-01`) |
+| Backtest unitaire | In-process dans un Worker | Rapidité, débogage simple |
+| Optimisation massive | **Multi-process** : plusieurs Workers en parallèle, chacun avec plusieurs threads | Exploiter toute la machine (`OPT-04`), isoler les crashs |
+| Stratégie non éprouvée | Worker dédié | Isolation : un crash n'affecte rien d'autre |
+
+Dans Live, une exception levée par une stratégie est interceptée : la stratégie fautive est arrêtée et ses ordres sont gérés selon la politique de risque, sans arrêter le pipeline.
+
+### 10.3 Éditeur visuel (J3, `ADR-021`)
+
+Le graphe de briques est **traduit en code C# lisible**, puis compilé comme toute autre stratégie. Il n'existe qu'un seul chemin d'exécution, et l'utilisateur peut « éjecter » le code généré pour le modifier à la main. Les briques sont celles de la bibliothèque commune (`STRAT-06`).
+
+### 10.4 Python (J2, `ADR-019`)
+
+- Processus Python **séparé** qui utilise un client du bus maison (paquet Python livré avec Njord).
+- Il interroge le référentiel, lit directement les fichiers du store de market data (format lisible), lance des backtests et récupère les résultats.
+- Aucune dépendance Python côté .NET. L'application fonctionne entièrement sans Python.
+
+---
+
+## 11. Interface utilisateur
+
+| Aspect | Décision |
+|---|---|
+| Framework | **Avalonia** (`ADR-004`) : parité Windows/Linux, rendu Skia accéléré par le GPU. |
+| MVVM | **ReactiveUI** (`ADR-013`), adapté aux flux temps réel (observables, limitation de fréquence, échantillonnage). |
+| Docking et workspaces | Bibliothèque **Dock** (`ADR-014`), encapsulée derrière nos abstractions de workspace. |
+| Éditeur de code | **AvaloniaEdit**, avec autocomplétion et diagnostics Roslyn. |
+| Graphiques | Une **bibliothèque existante pour le MVP, derrière une abstraction `IChartSurface`**, remplacée plus tard par un moteur maison dessiné avec Skia (`ADR-005`). Choix de la bibliothèque : voir §17. |
+| Fluidité (`UX-05`) | L'UI ne reçoit que des flux conflatés. Les mises à jour sont regroupées et appliquées au rythme de l'affichage. Aucun calcul ni aucune I/O ne s'exécute sur le thread UI. |
+| Liaison entre vues (`UX-04`) | Groupes de liaison (par couleur) : une vue publie une sélection (instrument, stratégie, run), les vues du même groupe s'y abonnent. Mécanisme local à l'UI. |
+| Dashboards et workspaces (`UX-02`, `UX-03`) | Disposition, vues et groupes de liaison sérialisés en JSON (§7.2) et restaurés au démarrage. |
+
+---
+
+## 12. Plugins et connecteurs
+
+`ADR-011`.
+
+- Tous les plugins sont **internes**, mais **chargés dynamiquement** : chaque plugin ou connecteur est un assembly séparé, découvert au démarrage dans un dossier `plugins/`, avec un manifeste (identifiant, version, processus cibles, dépendances).
+- **Un `AssemblyLoadContext` par plugin** : les dépendances d'un connecteur (par exemple le SDK d'un broker) restent confinées à son contexte et ne fuient ni dans le cœur ni dans les autres plugins.
+- Un plugin peut contribuer à plusieurs processus :
+
+| Point d'extension | Processus | Exemples |
+|---|---|---|
+| Vues, view models, commandes, menus | UI | Data manager, Charting, Strategy studio |
+| Services | Host | Import de fichiers, contrôle qualité |
+| Connecteurs data historiques | Host | Vendor X (historique) |
+| Connecteurs temps réel (data, exécution) | Live | Vendor X (temps réel), broker Y, FIX |
+| Backends de stockage | Host, Workers | Disque local, NAS |
+| Modèles (pricing, remplissage, coûts, optimiseurs) | Tous | Heston, modèle de file d'attente |
+
+- Les contrats d'extension sont regroupés dans `Njord.Plugins.Abstractions`.
+
+---
+
+## 13. Fondations techniques
+
+| Sujet | Décision |
+|---|---|
+| Runtime | **.NET 10 LTS** (`ADR-017`), C# dernière version, *nullable* activé, *warnings as errors*. Migration prévue vers .NET 12 LTS. |
+| Hébergement, DI, configuration, logging | **Microsoft.Extensions** (Hosting, DependencyInjection, Configuration, Logging) (`ADR-012`), hors du hot path : aucune résolution de dépendance ni aucun log alloué dans la boucle critique. |
+| Logs du hot path | Écriture d'événements de log structurés dans l'anneau, mis en forme et écrits par un consommateur dédié. |
+| Tests | **xUnit** (unitaires, intégration, architecture) ; **BenchmarkDotNet** (latence, allocations) (`ADR-018`). |
+| Validation du pricing | Valeurs de référence (QuantLib, formules fermées, littérature) **figées dans des jeux de tests**. QuantLib n'est jamais une dépendance du produit (`PRC-06`). |
+| Multiplateforme | Tout code spécifique à l'OS (IPC, affinité CPU, chemins) reste derrière une abstraction avec une implémentation Windows et une implémentation Linux. La CI exécute les tests sur les deux. |
+
+---
+
+## 14. Dépendances externes autorisées
+
+Toute nouvelle dépendance doit être ajoutée à cette liste, avec sa justification.
+
+| Dépendance | Usage | Périmètre | Justification |
+|---|---|---|---|
+| Microsoft.Extensions.* | Hosting, DI, configuration, logging | Tous processus, hors hot path | Socle officiel de .NET |
+| Microsoft.CodeAnalysis (Roslyn) | Compilation et analyse des stratégies | `Njord.Scripting` uniquement | Seul compilateur C# |
+| Microsoft.CodeAnalysis.CSharp (Roslyn) | Analyse syntaxique des sources par les tests d'architecture | `Njord.Architecture.Tests` uniquement | Jamais livré |
+| Avalonia | Interface | UI | Parité Windows/Linux |
+| ReactiveUI | MVVM réactif | UI | Flux temps réel |
+| Dock | Docking, workspaces | UI | Composant complexe, standard de l'écosystème |
+| AvaloniaEdit | Éditeur de code | UI | Idem |
+| Bibliothèque de graphiques (à choisir) | Charting du MVP | UI, derrière `IChartSurface` | Temporaire, remplacée par un moteur maison |
+| Bibliothèque Parquet (si retenue) | Format du store de market data | Adaptateur de stockage | Format lisible standard |
+| SDK des fournisseurs | Connecteurs data et brokers | Plugin du connecteur uniquement | Toléré, confiné à son `AssemblyLoadContext` |
+| xUnit v3 (Microsoft Testing Platform), BenchmarkDotNet | Tests et benchmarks | Projets de test uniquement | Jamais livrés |
+
+---
+
+## 15. Organisation du code
+
+### 15.1 Solution
+
+```text
+Njord/
+├── docs/
+├── src/
+│   ├── Core/
+│   │   ├── Njord.Domain/
+│   │   ├── Njord.Contracts/
+│   │   └── Njord.Plugins.Abstractions/
+│   ├── Modules/
+│   │   ├── Njord.Data/
+│   │   ├── Njord.Reference/
+│   │   ├── Njord.Analytics/
+│   │   ├── Njord.Pricing/
+│   │   ├── Njord.Strategy/
+│   │   ├── Njord.Engine/
+│   │   ├── Njord.Backtest/
+│   │   ├── Njord.Optimization/
+│   │   ├── Njord.Execution/
+│   │   ├── Njord.Risk/
+│   │   ├── Njord.Monitoring/
+│   │   └── Njord.Security/
+│   ├── Infrastructure/
+│   │   ├── Njord.Bus/              bus maison (transports, routeur, sérialisation)
+│   │   ├── Njord.Storage/          stores de market data, fichiers, journaux
+│   │   ├── Njord.Platform/         abstractions OS (Windows / Linux)
+│   │   └── Njord.Scripting/        compilation Roslyn, services de langage, génération de code
+│   ├── Hosts/
+│   │   ├── Njord.Host/             processus Host
+│   │   ├── Njord.Live/             processus Live
+│   │   ├── Njord.Worker/           processus Worker
+│   │   └── Njord.App/              processus UI (Avalonia)
+│   ├── Ui/
+│   │   ├── Njord.Ui.Core/          shell, workspaces, groupes de liaison, IChartSurface
+│   │   └── Njord.Ui.Controls/      contrôles partagés
+│   └── Plugins/
+│       ├── Njord.Plugin.DataManager/
+│       ├── Njord.Plugin.Charting/
+│       ├── Njord.Plugin.StrategyStudio/
+│       ├── Njord.Plugin.Trading/
+│       └── Njord.Connector.<Fournisseur>/
+├── tests/
+│   ├── Njord.<Projet>.Tests/       tests techniques : un projet par projet source
+│   ├── Njord.Business.Tests/       tests business transverses, un dossier par fonctionnalité
+│   └── Njord.Architecture.Tests/   règles de couches et de structure (voir 03-bonnes-pratiques.md)
+├── benchmarks/
+│   └── Njord.Benchmarks/
+└── python/
+    └── njord/                      client Python du bus (J2)
+```
+
+### 15.2 Conventions
+
+Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-pratiques.md). Rappel des règles structurelles :
+
+- **Un fichier, un type, une responsabilité** : chaque fichier déclare un seul type et porte son nom. Les types imbriqués sont sortis dans leur propre fichier ; une classe partielle peut s'étaler sur plusieurs fichiers (`Type.Partie.cs`). La règle vaut aussi pour les tests (faux services, doubles de test).
+- Espaces de noms alignés sur les dossiers.
+- Chaque module expose ses ports dans un dossier `Ports/` ; ses adaptateurs internes ne sont pas publics.
+- Pas d'état statique mutable ; tout passe par l'injection.
+- Code du hot path signalé (attribut ou dossier `HotPath/`) et soumis aux règles du §4.2, vérifiées par benchmark.
+
+---
+
+## 16. Journal des décisions d'architecture
+
+| Id | Décision | Alternatives écartées |
+|---|---|---|
+| ADR-001 | Moteur et UI dans des processus séparés reliés par un message bus ; hot path dans un seul processus isolé. | Processus unique ; un processus par service. |
+| ADR-002 | Message bus **maison** : named pipes / sockets Unix, sérialisation binaire maison. | NATS, ZeroMQ, gRPC. |
+| ADR-003 | Hot path sur des anneaux **de type Disruptor**, implémentés en interne. | Boucle mono-thread ; `System.Threading.Channels`. |
+| ADR-004 | Interface **Avalonia**. | Uno Platform, web local, rendu maison. |
+| ADR-005 | Graphiques : bibliothèque existante derrière une abstraction pour le MVP, moteur maison ensuite. | Maison immédiat ; bibliothèque définitive. |
+| ADR-006 | Store de market data : format **lisible et performant**, choisi sur benchmark, derrière `IMarketDataStore`. Candidat : Parquet. | Base time-series externe. |
+| ADR-007 | Autres données en **fichiers maison** (JSON, journaux binaires), sans base de données. | SQLite, LiteDB. |
+| ADR-008 | Stratégies : Roslyn + `AssemblyLoadContext` déchargeable ; in-process en live et en backtest, multi-process pour l'optimisation et l'isolation. | Un processus par stratégie. |
+| ADR-009 | Prix et quantités en **virgule fixe `long`** ; `double` pour les calculs analytiques. | `decimal` partout, `double` partout. |
+| ADR-010 | Horloge injectée ; horodatages en **nanosecondes UTC sur 64 bits**. | `DateTime` / `DateTimeOffset`. |
+| ADR-011 | Plugins et connecteurs **chargés dynamiquement**, un `AssemblyLoadContext` par plugin. | Composition statique. |
+| ADR-012 | Microsoft.Extensions pour l'hébergement, la DI, la configuration et le logging, hors hot path. | Tout maison. |
+| ADR-013 | **ReactiveUI** pour le MVVM. | CommunityToolkit.Mvvm, MVVM maison. |
+| ADR-014 | **Dock** et **AvaloniaEdit** pour le docking et l'éditeur de code. | Développement maison. |
+| ADR-015 | **Event sourcing** des ordres, exécutions et positions. | État courant + journal séparé. |
+| ADR-016 | Architecture **hexagonale par modules**. | Couches classiques, vertical slices. |
+| ADR-017 | **.NET 10 LTS**. | .NET 11. |
+| ADR-018 | **xUnit** et **BenchmarkDotNet**. | NUnit, MSTest. |
+| ADR-019 | Python dans un **processus séparé**, connecté au bus. | pythonnet in-process. |
+| ADR-020 | Topologie : **UI, Host, Live (hot path dédié), Workers à la demande**. | Un processus par service ; Host contenant le live. |
+| ADR-021 | Éditeur visuel par **génération de code C#**. | Graphe interprété. |
+| ADR-022 | Compilation Roslyn sortie du métier dans un projet technique **`Njord.Scripting`** ; couches métier / technique sans dépendance croisée (§6.3). | Roslyn dans `Njord.Strategy`. |
+
+---
+
+## 17. Questions ouvertes
+
+À trancher au plus tard au début du jalon concerné.
+
+| # | Question | Jalon |
+|---|---|---|
+| Q1 | Bibliothèque de graphiques du MVP (ScottPlot, LiveCharts2…) : à choisir sur prototype (volumétrie, chandeliers, interactions). | J1 |
+| Q2 | Format du store de market data : benchmark Parquet contre un format colonnaire maison. | J1 |
+| Q3 | Schéma de sérialisation du bus : écriture manuelle ou générateur de code source (*source generator*) maison. | J1 |
+| Q4 | Distribution de l'application : publication *self-contained*, installeurs Windows et Linux. | J1 |
+| Q5 | Faisabilité de l'affinité CPU et de l'isolation de cœurs sous Windows et Linux, et gains mesurés. | J2 |
+| Q6 | Politique de gestion des ordres ouverts lorsqu'une stratégie plante en live (annuler, conserver, couvrir). | J2 |
+| Q7 | Comportement de Live si le Host est indisponible de façon prolongée (stockage local tampon des données à enregistrer). | J2 |

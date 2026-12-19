@@ -1,0 +1,100 @@
+// Njord — Runtime 1 : acquisition et stockage de la market data.
+// Trois entrées (vendor historique, fichiers locaux, enregistrement du temps réel) convergent vers le même
+// pipeline : normalisation → contrôle qualité → écriture dans le store → catalogue.
+// Rendu : dot -Tsvg runtime-01-market-data.dot -o runtime-01-market-data.svg
+
+digraph NjordRuntimeMarketData {
+  graph [
+    label=<<b>Njord — Runtime 1 : market data</b><br/><font point-size="11">Acquisition, cache local, qualité et enregistrement — exigences DATA-01 à DATA-14</font>>,
+    labelloc=t, fontname="Segoe UI", fontsize=20,
+    rankdir=LR, compound=true, newrank=true, nodesep=0.35, ranksep=0.75, pad=0.4
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, penwidth=1.3,
+        margin="0.16,0.07", color="#455A64", fillcolor="white"];
+  edge [fontname="Segoe UI", fontsize=9, color="#78909C", fontcolor="#607D8B", arrowsize=0.7, penwidth=1.2];
+
+  subgraph cluster_ui {
+    label=<<b>Processus UI</b>>; style="rounded,filled"; fillcolor="#E3F2FD"; color="#64B5F6"; fontname="Segoe UI";
+    node [fillcolor="#BBDEFB"];
+    dm [label=<<b>Plugin DataManager</b><br/><font point-size="9">Catalogue, demandes, rapports qualité</font>>];
+  }
+
+  subgraph cluster_host {
+    label=<<b>Processus Host</b> — Service Market data>; style="rounded,filled"; fillcolor="#E0F2F1"; color="#4DB6AC"; fontname="Segoe UI";
+    node [fillcolor="#B2DFDB"];
+    acq      [label=<<b>Orchestrateur d'acquisition</b><br/><font point-size="9">File de demandes, priorités, reprise</font>>];
+    catalog  [label=<<b>Catalogue</b><br/><font point-size="9">Ce qui est présent, par instrument / jour</font>>];
+    planner  [label=<<b>Calcul du manque</b><br/><font point-size="9">Plages absentes uniquement (cache)</font>>];
+    histconn [label=<<b>Connecteur historique</b><br/><font point-size="9">Plugin du fournisseur</font>>];
+    importer [label=<<b>Import de fichiers</b><br/><font point-size="9">CSV, Parquet…</font>>];
+    refsvc   [label=<<b>Service Référentiel</b><br/><font point-size="9">Instruments, OST, rolls, calendriers</font>>];
+
+    subgraph cluster_pipeline {
+      label="Pipeline d'écriture"; style="rounded,dashed"; color="#26A69A"; fontsize=10;
+      norm    [label=<<b>Normalisation</b><br/><font point-size="9">Identifiants, virgule fixe, ns UTC</font>>];
+      quality [label=<<b>Contrôle qualité</b><br/><font point-size="9">Trous, doublons, valeurs aberrantes</font>>];
+      writer  [label=<<b>Écriture</b><br/><font point-size="9">IMarketDataStore, partitions</font>>];
+    }
+  }
+
+  subgraph cluster_live {
+    label=<<b>Processus Live</b>>; style="rounded,filled"; fillcolor="#FBE9E7"; color="#FF8A65"; fontname="Segoe UI";
+    node [fillcolor="#FFCCBC"];
+    ring     [label=<<b>Ring d'entrée</b><br/><font point-size="9">Ticks et carnet temps réel</font>>];
+    recorder [label=<<b>Recorder</b><br/><font point-size="9">Consommateur hors chemin critique</font>>, style="rounded,dashed,filled", fillcolor="#FFF3E0"];
+  }
+
+  subgraph cluster_disk {
+    label=<<b>Disque local</b>>; style="rounded,filled"; fillcolor="#FFF8E1"; color="#FFB300"; fontname="Segoe UI";
+    node [shape=cylinder, fillcolor="#FFECB3", color="#FF8F00"];
+    d_md  [label=<<b>marketdata/</b><br/><font point-size="9">Partitions + catalogue</font>>];
+    d_ref [label=<<b>reference/</b><br/><font point-size="9">JSON</font>>];
+    d_files [label=<<b>Fichiers source</b><br/><font point-size="9">Fournis par l'utilisateur</font>>];
+  }
+
+  vendor [label=<<b>Data vendor</b><br/><font point-size="9">API historique</font>>, shape=component, fillcolor="#ECEFF1"];
+
+  // ---- A. Téléchargement historique (cache)
+  edge [color="#00897B", fontcolor="#00796B"];
+  dm      -> acq     [label="A1. demande : instruments, période, granularité"];
+  acq     -> catalog [label="A2. que possède-t-on ?"];
+  catalog -> planner [label="A3. plages présentes"];
+  planner -> histconn [label="A4. plages manquantes"];
+  histconn -> vendor [label="A5. appels API", color="#78909C", fontcolor="#607D8B"];
+  histconn -> norm   [label="A6. données brutes"];
+
+  // ---- B. Import de fichiers
+  edge [color="#5C6BC0", fontcolor="#3949AB"];
+  dm       -> importer [label="B1. fichiers + mapping"];
+  d_files  -> importer [label="B2. lecture"];
+  importer -> norm     [label="B3. enregistrements"];
+
+  // ---- Pipeline commun
+  edge [color="#E65100", fontcolor="#E65100", penwidth=1.6];
+  norm    -> quality;
+  quality -> writer [label="validées"];
+  writer  -> d_md   [label="partitions"];
+  writer  -> catalog [label="mise à jour", constraint=false];
+  quality -> dm     [label="rapport qualité", style=dashed, color="#00897B", fontcolor="#00796B", penwidth=1.2, constraint=false];
+  acq     -> dm     [label="progression", style=dashed, color="#00897B", fontcolor="#00796B", penwidth=1.2, constraint=false];
+
+  // ---- Référentiel
+  edge [color="#8D6E63", fontcolor="#6D4C41", penwidth=1.2];
+  norm    -> refsvc [label="résolution des instruments"];
+  refsvc  -> d_ref  [dir=both];
+  histconn -> refsvc [label="instruments, OST", style=dashed];
+
+  // ---- C. Enregistrement du temps réel
+  edge [color="#FF7043", fontcolor="#E64A19"];
+  ring     -> recorder [label="C1. consomme", style=dashed];
+  recorder -> d_md     [label="C2. ajout aux partitions du jour"];
+
+  legend [shape=plain, style="", label=<
+    <table border="1" cellborder="0" cellspacing="2" cellpadding="4" color="#B0BEC5" bgcolor="#FAFAFA">
+      <tr><td align="left"><b>Trois entrées, un seul pipeline</b></td></tr>
+      <tr><td align="left"><font color="#00796B"><b>A</b></font> téléchargement : seules les plages absentes du catalogue sont demandées</td></tr>
+      <tr><td align="left"><font color="#3949AB"><b>B</b></font> import de fichiers locaux</td></tr>
+      <tr><td align="left"><font color="#E64A19"><b>C</b></font> le temps réel reçu par Live enrichit l'historique</td></tr>
+      <tr><td align="left"><font point-size="9">Barres et agrégats sont calculés à la lecture (DATA-13), pas stockés en double.</font></td></tr>
+    </table>>];
+}

@@ -1,0 +1,46 @@
+using System.Xml.Linq;
+
+namespace Njord.Architecture.Tests.Projects;
+
+/// <summary>Reads every production project file under <c>src/</c>.</summary>
+internal static class SolutionProjectCatalog
+{
+    private static readonly Lazy<IReadOnlyList<SolutionProject>> _projects = new(Load);
+
+    public static IReadOnlyList<SolutionProject> All => _projects.Value;
+
+    private static List<SolutionProject> Load()
+    {
+        var sourceRoot = Path.Combine(RepositoryRoot.Path, "src");
+        if (!Directory.Exists(sourceRoot))
+        {
+            return [];
+        }
+
+        return Directory.EnumerateFiles(sourceRoot, "*.csproj", SearchOption.AllDirectories)
+            .Select(Read)
+            .OrderBy(project => project.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static SolutionProject Read(string projectFile)
+    {
+        var relativePath = Path.GetRelativePath(RepositoryRoot.Path, projectFile);
+        var (layer, isLoadedDynamically) = LayerClassifier.Classify(relativePath);
+        var document = XDocument.Load(projectFile);
+
+        var projectReferences = document.Descendants("ProjectReference")
+            .Select(reference => Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value.Replace('\\', '/')))
+            .ToList();
+        var packageReferences = document.Descendants("PackageReference")
+            .Select(reference => reference.Attribute("Include")!.Value)
+            .ToList();
+
+        return new SolutionProject(
+            Path.GetFileNameWithoutExtension(projectFile),
+            layer,
+            isLoadedDynamically,
+            projectReferences,
+            packageReferences);
+    }
+}

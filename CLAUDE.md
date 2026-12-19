@@ -1,0 +1,44 @@
+# Njord
+
+Pre-trade trading desk desktop application in C# (.NET 10, Avalonia, Windows + Linux): market data, research, pricing, strategy scripting, backtest, optimisation, live trading.
+
+## Reference documents (French)
+
+- `docs/01-cadrage-business.md` — requirements, with IDs (`DATA-04`, `NF-01`…) and milestones (J1 = research & backtest MVP).
+- `docs/02-architecture.md` — processes, layers, modules, ADRs. `docs/diagrams/` — Graphviz DOT diagrams.
+- `docs/03-bonnes-pratiques.md` — coding rules. **Read it before writing code.**
+
+## Rules that matter most
+
+- Code, comments, commit messages and logs in **English**; design documents stay in French.
+- **One file, one type, one responsibility.** No nested types. Partial classes may span `Type.Part.cs` files. Applies to tests too.
+- **Business regions** for readability: group members with `#region` named after a business capability (`Order validation`, `Position tracking`). No technical regions (`Fields`, `Private methods`…), no nesting, none in small types (records, structs, enums, ports, classes under ~100 lines or with a single capability). More than ~5 regions means the class should be split.
+- **Layers**: business modules never reference technical, presentation or host projects (see architecture §6.3). Only hosts know concrete implementations.
+- **Hot path** (`Njord.Live` pipeline): no allocation, no `async`, no lock, no exception, no synchronous I/O, no `ILogger` call.
+- Prices and quantities: fixed-point `long`. Time: injected `IClock`, nanosecond UTC `Timestamp`; never `DateTime.Now` in business code.
+- Errors: exceptions for bugs, explicit result types for expected business failures.
+- Async for I/O and UI only; propagate `CancellationToken`; never `.Result` / `.Wait()`.
+- Interfaces at boundaries (ports, I/O, clock, extensions) or for test substitution; constructor injection only; no service locator.
+- Immutable by default (`record`, `readonly record struct`); classes `sealed` by default; `internal` by default.
+- Every feature needs **technical tests** (unit) **and business tests** (cross-cutting, Given/When/Then, in `tests/Njord.Business.Tests`). xUnit, hand-written fakes, deterministic.
+- New NuGet package: only if listed in architecture §14; versions in `Directory.Packages.props`.
+
+## Commands
+
+```shell
+dotnet build Njord.slnx
+dotnet test --solution Njord.slnx
+dotnet format Njord.slnx --verify-no-changes
+```
+
+- SDK pinned in `global.json` (11.0.101, targeting `net10.0`); tests run on Microsoft Testing Platform (xUnit v3).
+- Package versions live in `Directory.Packages.props`; restore uses lock files (`packages.lock.json`, committed).
+- `tests/Njord.Architecture.Tests` enforces layers (project references, folder = layer) and source rules (one type
+  per file, no nested type, business regions, no system clock in business code, no blocking wait, no service locator).
+  A new project folder must be mapped in `LayerClassifier`.
+
+## Workflow
+
+- Trunk-based: short branch per task (`feature/`, `fix/`…), pull request into `main`, Conventional Commits.
+- Before proposing a PR: build, all tests and `dotnet format --verify-no-changes` must pass locally.
+- Generated code is reviewed by a human before merge, especially hot path, pricing, risk and order execution.

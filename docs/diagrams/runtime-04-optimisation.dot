@@ -1,0 +1,91 @@
+// Njord — Runtime 4 : optimisation et validation.
+// Recherche de paramètres, walk-forward, validation anti-surapprentissage, allocation de portefeuille.
+// Rendu : dot -Tsvg runtime-04-optimisation.dot -o runtime-04-optimisation.svg
+
+digraph NjordRuntimeOptimization {
+  graph [
+    label=<<b>Njord — Runtime 4 : optimisation</b><br/><font point-size="11">Boucle d'optimisation multi-process et validation — exigences OPT-01 à OPT-05</font>>,
+    labelloc=t, fontname="Segoe UI", fontsize=20,
+    rankdir=LR, compound=true, newrank=true, nodesep=0.35, ranksep=0.75, pad=0.4
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, penwidth=1.3,
+        margin="0.16,0.07", color="#455A64", fillcolor="white"];
+  edge [fontname="Segoe UI", fontsize=9, color="#78909C", fontcolor="#607D8B", arrowsize=0.7, penwidth=1.2];
+
+  subgraph cluster_ui {
+    label=<<b>Processus UI</b> — Plugin StrategyStudio>; style="rounded,filled"; fillcolor="#E3F2FD"; color="#64B5F6"; fontname="Segoe UI";
+    node [fillcolor="#BBDEFB"];
+    config [label=<<b>Configuration</b><br/><font point-size="9">Espace de paramètres, objectif,<br/>méthode, fenêtres walk-forward</font>>];
+    viz    [label=<<b>Visualisation</b><br/><font point-size="9">Surfaces de paramètres, stabilité,<br/>distribution des performances</font>>];
+  }
+
+  subgraph cluster_host {
+    label=<<b>Processus Host</b>>; style="rounded,filled"; fillcolor="#E0F2F1"; color="#4DB6AC"; fontname="Segoe UI";
+    node [fillcolor="#B2DFDB"];
+    s_runs [label=<<b>Service Runs</b>>];
+    superv [label=<<b>Supervision</b><br/><font point-size="9">Pool de workers dimensionné<br/>sur les cœurs disponibles</font>>];
+    router [label=<<b>Routeur du bus</b>>];
+  }
+
+  subgraph cluster_coord {
+    label=<<b>Worker coordinateur</b> — Njord.Optimization>; style="rounded,filled"; fillcolor="#E8EAF6"; color="#7986CB"; fontname="Segoe UI";
+    node [fillcolor="#C5CAE9"];
+    split     [label=<<b>Découpage temporel</b><br/><font point-size="9">Fenêtres in-sample / out-of-sample</font>>];
+    optimizer [label=<<b>Optimiseur</b><br/><font point-size="9">Grille, aléatoire, génétique, bayésien</font>>];
+    dispatch  [label=<<b>Répartition</b><br/><font point-size="9">Lots d'essais vers les workers</font>>];
+    objective [label=<<b>Évaluation</b><br/><font point-size="9">Fonction objectif, contraintes</font>>];
+    validate  [label=<<b>Validation</b><br/><font point-size="9">Out-of-sample, Monte Carlo,<br/>deflated Sharpe, robustesse</font>>];
+    portfolio [label=<<b>Allocation de portefeuille</b><br/><font point-size="9">Markowitz, risk parity, Kelly</font>>, style="rounded,dashed,filled"];
+  }
+
+  subgraph cluster_trials {
+    label=<<b>Workers d'essai</b> — N processus, chacun multi-thread>; style="rounded,filled"; fillcolor="#EDE7F6"; color="#9575CD"; fontname="Segoe UI";
+    node [fillcolor="#D1C4E9"];
+    trial1 [label=<<b>Worker 1</b><br/><font point-size="9">Compilation en cache → rejeu → métriques</font>>];
+    trial2 [label=<<b>Worker 2</b>>];
+    trialn [label=<<b>Worker N</b>>];
+  }
+
+  subgraph cluster_disk {
+    label=<<b>Disque local</b>>; style="rounded,filled"; fillcolor="#FFF8E1"; color="#FFB300"; fontname="Segoe UI";
+    node [shape=cylinder, fillcolor="#FFECB3", color="#FF8F00"];
+    d_md   [label="marketdata/"];
+    d_runs [label=<<b>runs/&lt;id&gt;/</b><br/><font point-size="9">Essais, validation, sélection</font>>];
+  }
+
+  // ---- Lancement
+  edge [color="#00897B", fontcolor="#00796B"];
+  config -> s_runs [label="O1. lancer"];
+  s_runs -> superv [label="O2"];
+  superv -> split  [lhead=cluster_coord, label="O3. démarre le coordinateur", color="#3949AB", fontcolor="#3949AB"];
+
+  // ---- Boucle d'optimisation
+  edge [color="#5C6BC0", fontcolor="#3949AB", penwidth=1.6];
+  split     -> optimizer [label="O4. fenêtre"];
+  optimizer -> dispatch  [label="O5. candidats"];
+  dispatch  -> router    [label="O6. essais (bus)", color="#00897B", fontcolor="#00796B"];
+  router    -> trial1;
+  router    -> trial2;
+  router    -> trialn;
+  trial2    -> objective [label="O7. métriques (bus)", style=dashed, ltail=cluster_trials];
+  objective -> optimizer [label="O8. score → nouveaux candidats", constraint=false];
+  objective -> validate  [label="O9. meilleurs candidats"];
+  validate  -> split     [label="fenêtre suivante", style=dashed, constraint=false];
+
+  // ---- Données et résultats
+  edge [color="#FF8F00", fontcolor="#E65100", penwidth=1.2];
+  d_md     -> trial1 [lhead=cluster_trials, style=dotted, label="lecture directe"];
+  validate -> d_runs [label="O10"];
+  d_runs   -> portfolio [label="runs sélectionnés", style=dashed];
+  portfolio -> d_runs [style=dashed];
+  validate -> s_runs [label="progression, fin", style=dashed, color="#00897B", fontcolor="#00796B", constraint=false];
+  s_runs   -> viz    [label="O11. résultats", color="#00897B", fontcolor="#00796B", constraint=false];
+
+  legend [shape=plain, style="", label=<
+    <table border="1" cellborder="0" cellspacing="2" cellpadding="4" color="#B0BEC5" bgcolor="#FAFAFA">
+      <tr><td align="left"><b>Principes</b></td></tr>
+      <tr><td align="left">Chaque essai est un backtest complet (runtime 3) : mêmes moteurs, mêmes garanties.</td></tr>
+      <tr><td align="left">Multi-process pour exploiter tous les cœurs et isoler les crashs ; la compilation est faite une fois par worker.</td></tr>
+      <tr><td align="left">Le walk-forward répète la boucle fenêtre par fenêtre ; seule la performance out-of-sample compte.</td></tr>
+    </table>>];
+}

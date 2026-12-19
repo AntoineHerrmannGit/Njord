@@ -1,0 +1,97 @@
+// Njord — Runtime 0 : vue d'ensemble des processus.
+// Les diagrammes runtime-01 à runtime-05 détaillent chaque fonctionnalité.
+// Rendu : dot -Tsvg runtime-00-vue-ensemble.dot -o runtime-00-vue-ensemble.svg
+
+digraph NjordRuntimeOverview {
+  graph [
+    label=<<b>Njord — Runtime 0 : vue d'ensemble</b><br/><font point-size="11">Processus, services et canaux de communication (mono-poste)</font>>,
+    labelloc=t, fontname="Segoe UI", fontsize=20,
+    rankdir=LR, compound=true, newrank=true, nodesep=0.35, ranksep=0.9, pad=0.4
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, penwidth=1.3,
+        margin="0.16,0.07", color="#455A64", fillcolor="white"];
+  edge [fontname="Segoe UI", fontsize=9, color="#78909C", fontcolor="#607D8B", arrowsize=0.7, penwidth=1.2];
+
+  user [label="Utilisateur", shape=ellipse, fillcolor="#ECEFF1"];
+
+  subgraph cluster_ui {
+    label=<<b>Processus UI</b>>; style="rounded,filled"; fillcolor="#E3F2FD"; color="#64B5F6"; fontname="Segoe UI";
+    node [fillcolor="#BBDEFB"];
+    ui_plugins [label=<<b>Plugins d'interface</b><br/><font point-size="9">DataManager · Charting · StrategyStudio · Trading</font>>];
+    ui_bus     [label=<<b>Client du bus</b>>];
+  }
+
+  subgraph cluster_host {
+    label=<<b>Processus Host</b> — démarré par l'UI ou en headless>; style="rounded,filled"; fillcolor="#E0F2F1"; color="#4DB6AC"; fontname="Segoe UI";
+    node [fillcolor="#B2DFDB"];
+    router     [label=<<b>Routeur du bus</b>>, penwidth=2.2];
+    s_data     [label=<<b>Service Market data</b><br/><font point-size="9">runtime-01</font>>];
+    s_research [label=<<b>Service Recherche</b><br/><font point-size="9">séries, indicateurs, pricing — runtime-02</font>>];
+    s_strat    [label=<<b>Service Stratégies</b><br/><font point-size="9">sources, versions — runtime-03</font>>];
+    s_runs     [label=<<b>Service Runs</b><br/><font point-size="9">backtests — runtime-03, optimisations — runtime-04</font>>];
+    s_mon      [label=<<b>Monitoring · Alertes</b>>];
+  }
+
+  subgraph cluster_workers {
+    label=<<b>Workers</b> — à la demande>; style="rounded,filled"; fillcolor="#E8EAF6"; color="#7986CB"; fontname="Segoe UI";
+    node [fillcolor="#C5CAE9"];
+    w_bt  [label=<<b>Worker backtest</b>>];
+    w_opt [label=<<b>Worker optimisation</b>>];
+  }
+
+  subgraph cluster_live {
+    label=<<b>Processus Live</b> — runtime-05>; style="rounded,filled"; fillcolor="#FBE9E7"; color="#FF8A65"; fontname="Segoe UI";
+    node [fillcolor="#FFCCBC"];
+    live_hot [label=<<b>Hot path</b><br/><font point-size="9">feed → stratégies → risque → ordres</font>>];
+    live_pub [label=<<b>Publication</b><br/><font point-size="9">ordres, positions, P&amp;L, latences</font>>];
+  }
+
+  python [label=<<b>Python</b> (optionnel)>, style="rounded,dashed,filled", fillcolor="#F3E5F5", color="#7E57C2"];
+
+  subgraph cluster_disk {
+    label=<<b>Disque local</b>>; style="rounded,filled"; fillcolor="#FFF8E1"; color="#FFB300"; fontname="Segoe UI";
+    node [shape=cylinder, fillcolor="#FFECB3", color="#FF8F00"];
+    d_md   [label="marketdata/"];
+    d_conf [label="reference/ · strategies/ · config/"];
+    d_runs [label="runs/"];
+    d_jrn  [label="journal/"];
+  }
+
+  ext_vendors [label="Data vendors", shape=component, fillcolor="#ECEFF1"];
+  ext_brokers [label="Brokers / FIX", shape=component, fillcolor="#ECEFF1"];
+
+  // Bus
+  edge [color="#00897B", fontcolor="#00796B", penwidth=1.6, dir=both];
+  user -> ui_plugins [color="#78909C", fontcolor="#607D8B", penwidth=1.2];
+  ui_plugins -> ui_bus [color="#42A5F5", penwidth=1.2];
+  ui_bus -> router [label="bus local"];
+  router -> s_data; router -> s_research; router -> s_strat; router -> s_runs; router -> s_mon;
+  w_bt  -> router [label="progression, résultats"];
+  w_opt -> router;
+  live_pub -> router [dir=forward, style=dashed, label="flux conflatés"];
+  python -> router [style=dashed];
+
+  // Pilotage
+  edge [color="#3949AB", fontcolor="#3949AB", penwidth=1.2, dir=forward, style=solid];
+  s_runs -> w_bt  [label="lance"];
+  s_runs -> w_opt [label="lance"];
+  ui_bus -> live_hot [lhead=cluster_live, color="#C62828", fontcolor="#C62828", style=dashed, label="canal direct : kill switch", constraint=false];
+
+  // Disque
+  edge [color="#FF8F00", fontcolor="#E65100", penwidth=1.2, style=solid];
+  s_data -> d_md [dir=both];
+  s_strat -> d_conf [dir=both];
+  s_runs -> d_runs [dir=both];
+  w_bt -> d_md [style=dotted, label="lecture directe"];
+  w_bt -> d_runs;
+  w_opt -> d_runs;
+  live_hot -> d_jrn [label="journal"];
+  python -> d_md [style=dotted];
+
+  // Extérieur
+  edge [color="#78909C", fontcolor="#607D8B", style=solid];
+  s_data -> ext_vendors [label="historique"];
+  ext_vendors -> live_hot [label="temps réel"];
+  live_hot -> ext_brokers [dir=both, label="ordres"];
+  live_hot -> live_pub [style=dashed];
+}

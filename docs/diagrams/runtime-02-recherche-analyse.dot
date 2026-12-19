@@ -1,0 +1,105 @@
+// Njord — Runtime 2 : recherche et analyse.
+// Charting, analyses statistiques, pricing interactif et prototypage Python.
+// Rendu : dot -Tsvg runtime-02-recherche-analyse.dot -o runtime-02-recherche-analyse.svg
+
+digraph NjordRuntimeResearch {
+  graph [
+    label=<<b>Njord — Runtime 2 : recherche et analyse</b><br/><font point-size="11">Charting, statistiques, pricing, Python — exigences ANA-01 à ANA-06, PRC-01 à PRC-06</font>>,
+    labelloc=t, fontname="Segoe UI", fontsize=20,
+    rankdir=LR, compound=true, newrank=true, nodesep=0.35, ranksep=0.8, pad=0.4
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, penwidth=1.3,
+        margin="0.16,0.07", color="#455A64", fillcolor="white"];
+  edge [fontname="Segoe UI", fontsize=9, color="#78909C", fontcolor="#607D8B", arrowsize=0.7, penwidth=1.2];
+
+  subgraph cluster_ui {
+    label=<<b>Processus UI</b>>; style="rounded,filled"; fillcolor="#E3F2FD"; color="#64B5F6"; fontname="Segoe UI";
+    node [fillcolor="#BBDEFB"];
+    chart     [label=<<b>Plugin Charting</b><br/><font point-size="9">Graphiques, IChartSurface</font>>];
+    chart_ind [label=<<b>Indicateurs incrémentaux</b><br/><font point-size="9">Njord.Analytics, mises à jour live</font>>];
+    stats_ui  [label=<<b>Vues d'analyse</b><br/><font point-size="9">Distributions, corrélations</font>>];
+    pricer_ui [label=<<b>Vue Pricing</b><br/><font point-size="9">Prix, grecs, surfaces</font>>];
+  }
+
+  subgraph cluster_host {
+    label=<<b>Processus Host</b> — Service Recherche>; style="rounded,filled"; fillcolor="#E0F2F1"; color="#4DB6AC"; fontname="Segoe UI";
+    node [fillcolor="#B2DFDB"];
+    query  [label=<<b>Moteur de requêtes</b><br/><font point-size="9">Lecture par plage via IMarketDataStore</font>>];
+    agg    [label=<<b>Agrégation</b><br/><font point-size="9">Ticks → barres temps, volume, ticks</font>>];
+    ind    [label=<<b>Indicateurs</b><br/><font point-size="9">Njord.Analytics (même code que les stratégies)</font>>];
+    decim  [label=<<b>Décimation</b><br/><font point-size="9">Points utiles à la largeur affichée</font>>];
+    stats  [label=<<b>Statistiques</b><br/><font point-size="9">Interactives ; lourdes → Worker</font>>];
+
+    subgraph cluster_pricing {
+      label="Pricing"; style="rounded,dashed"; color="#26A69A"; fontsize=10;
+      mkt    [label=<<b>Données de marché</b><br/><font point-size="9">Spot, taux, dividendes, vols</font>>];
+      curves [label=<<b>Courbes et surfaces</b><br/><font point-size="9">Construction, calibration, cache</font>>];
+      models [label=<<b>Modèles</b><br/><font point-size="9">Black-Scholes, arbres, Monte Carlo</font>>];
+    }
+    runs [label=<<b>Service Runs</b><br/><font point-size="9">Journaux de backtest</font>>];
+  }
+
+  subgraph cluster_live {
+    label=<<b>Processus Live</b>>; style="rounded,filled"; fillcolor="#FBE9E7"; color="#FF8A65"; fontname="Segoe UI";
+    node [fillcolor="#FFCCBC"];
+    publish [label=<<b>Publication</b><br/><font point-size="9">Barres et ticks conflatés</font>>];
+  }
+
+  python [label=<<b>Python</b> (optionnel)<br/><font point-size="9">Notebooks, prototypes</font>>, style="rounded,dashed,filled", fillcolor="#F3E5F5", color="#7E57C2"];
+
+  subgraph cluster_disk {
+    label=<<b>Disque local</b>>; style="rounded,filled"; fillcolor="#FFF8E1"; color="#FFB300"; fontname="Segoe UI";
+    node [shape=cylinder, fillcolor="#FFECB3", color="#FF8F00"];
+    d_md   [label="marketdata/"];
+    d_ref  [label="reference/"];
+    d_runs [label="runs/"];
+  }
+
+  // ---- A. Graphique historique
+  edge [color="#00897B", fontcolor="#00796B"];
+  chart -> query [label="A1. série + indicateurs + fenêtre"];
+  query -> d_md  [label="A2. lecture par plage", color="#FF8F00", fontcolor="#E65100"];
+  query -> agg   [label="A3"];
+  agg   -> ind   [label="A4"];
+  ind   -> decim [label="A5"];
+  decim -> chart [label="A6. réponse par blocs", constraint=false];
+
+  // ---- B. Mise à jour temps réel
+  edge [color="#FF7043", fontcolor="#E64A19", style=dashed];
+  publish -> chart     [label="B1. abonnement md.bar.{instrument}"];
+  chart   -> chart_ind [label="B2. calcul incrémental", style=solid];
+
+  // ---- C. Superposition d'un backtest (ANA-05)
+  edge [color="#5C6BC0", fontcolor="#3949AB", style=solid];
+  chart -> runs   [label="C1. ordres et signaux d'un run"];
+  runs  -> d_runs [label="C2. relit le journal", color="#FF8F00", fontcolor="#E65100"];
+
+  // ---- D. Statistiques
+  edge [color="#00897B", fontcolor="#00796B"];
+  stats_ui -> stats [label="D1. analyse demandée"];
+  stats    -> query [label="D2. séries"];
+  stats    -> stats_ui [label="D3. résultats", constraint=false];
+
+  // ---- E. Pricing interactif
+  edge [color="#8E24AA", fontcolor="#7B1FA2"];
+  pricer_ui -> models [lhead=cluster_pricing, label="E1. instrument, scénario"];
+  mkt    -> d_md   [label="E2", color="#FF8F00", fontcolor="#E65100"];
+  mkt    -> d_ref  [label="caractéristiques", color="#FF8F00", fontcolor="#E65100"];
+  mkt    -> curves [label="E3"];
+  curves -> models [label="E4"];
+  models -> pricer_ui [label="E5. prix, grecs, vol implicite", constraint=false];
+
+  // ---- F. Python
+  edge [color="#7E57C2", fontcolor="#5E35B1", style=dashed];
+  python -> query  [label="F1. requêtes via le bus"];
+  python -> d_md   [label="F2. lecture directe (format lisible)", style=dotted];
+  python -> d_runs [label="F3. résultats de runs", style=dotted];
+
+  legend [shape=plain, style="", label=<
+    <table border="1" cellborder="0" cellspacing="2" cellpadding="4" color="#B0BEC5" bgcolor="#FAFAFA">
+      <tr><td align="left"><b>Principes</b></td></tr>
+      <tr><td align="left">Les calculs lourds restent hors du processus UI : il ne reçoit que des données prêtes à afficher.</td></tr>
+      <tr><td align="left">Indicateurs : une seule implémentation (Njord.Analytics) pour les graphiques, le Host et les stratégies.</td></tr>
+      <tr><td align="left">Le temps réel arrive conflaté : l'UI ne ralentit jamais Live.</td></tr>
+    </table>>];
+}

@@ -1,0 +1,165 @@
+// Njord — Architecture logicielle : projets de la solution et leurs références.
+// Règle centrale : le métier ne référence jamais la technique ni la présentation.
+// Les flèches vers Njord.Domain sont résumées par une seule flèche par couche.
+// Rendu : dot -Tsvg architecture-logicielle.dot -o architecture-logicielle.svg
+
+digraph NjordArchitecture {
+  graph [
+    label=<<b>Njord — Architecture logicielle</b><br/><font point-size="11">Projets de la solution et références entre projets</font>>,
+    labelloc=t, fontname="Segoe UI", fontsize=20,
+    rankdir=TB, compound=true, newrank=true,
+    nodesep=0.3, ranksep=0.65, pad=0.4
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, penwidth=1.3,
+        margin="0.16,0.07", color="#455A64", fillcolor="white"];
+  edge [color="#78909C", arrowsize=0.7, penwidth=1.1];
+
+  // ================================================================== Couches
+  subgraph cluster_hosts {
+    label=<<b>Hosts</b> — composition roots : seuls à connaître les implémentations>;
+    style="rounded,filled"; fillcolor="#ECEFF1"; color="#90A4AE"; fontname="Segoe UI"; fontsize=12;
+    node [fillcolor="#CFD8DC"];
+    app    [label="Njord.App"];
+    host   [label="Njord.Host"];
+    live   [label="Njord.Live"];
+    worker [label="Njord.Worker"];
+  }
+
+  subgraph cluster_presentation {
+    label=<<b>Présentation</b>>;
+    style="rounded,filled"; fillcolor="#E3F2FD"; color="#64B5F6"; fontname="Segoe UI"; fontsize=12;
+    node [fillcolor="#BBDEFB"];
+    subgraph cluster_ui_plugins {
+      label="Plugins d'interface (chargés dynamiquement)"; style="rounded,dashed"; color="#64B5F6"; fontsize=10;
+      p_data    [label="Njord.Plugin.DataManager"];
+      p_chart   [label="Njord.Plugin.Charting"];
+      p_studio  [label="Njord.Plugin.StrategyStudio"];
+      p_trading [label="Njord.Plugin.Trading"];
+    }
+    uicore [label="Njord.Ui.Core"];
+    uictrl [label="Njord.Ui.Controls"];
+  }
+
+  subgraph cluster_tech {
+    label=<<b>Technique</b> — adaptateurs : implémentent les ports du métier>;
+    style="rounded,filled"; fillcolor="#E0F2F1"; color="#4DB6AC"; fontname="Segoe UI"; fontsize=12;
+    node [fillcolor="#B2DFDB"];
+    subgraph cluster_connectors {
+      label="Connecteurs (chargés dynamiquement)"; style="rounded,dashed"; color="#4DB6AC"; fontsize=10;
+      conn [label="Njord.Connector.<Fournisseur>"];
+    }
+    scripting [label="Njord.Scripting"];
+    storage   [label="Njord.Storage"];
+    bus       [label="Njord.Bus"];
+    platform  [label="Njord.Platform"];
+  }
+
+  subgraph cluster_contracts {
+    label=<<b>Contrats d'application</b>>;
+    style="rounded,filled"; fillcolor="#FFF3E0"; color="#FFB74D"; fontname="Segoe UI"; fontsize=12;
+    node [fillcolor="#FFE0B2"];
+    contracts [label="Njord.Contracts"];
+    pabs      [label="Njord.Plugins.Abstractions"];
+  }
+
+  subgraph cluster_business {
+    label=<<b>Métier</b> — modules et leurs ports (aucune référence technique)>;
+    style="rounded,filled"; fillcolor="#F1F8E9"; color="#AED581"; fontname="Segoe UI"; fontsize=12;
+    node [fillcolor="#DCEDC8"];
+    optimization [label="Njord.Optimization"];
+    backtest     [label="Njord.Backtest"];
+    engine       [label="Njord.Engine"];
+    strategy     [label="Njord.Strategy"];
+    risk         [label="Njord.Risk"];
+    execution    [label="Njord.Execution"];
+    data         [label="Njord.Data"];
+    reference    [label="Njord.Reference"];
+    analytics    [label="Njord.Analytics"];
+    pricing      [label="Njord.Pricing"];
+    monitoring   [label="Njord.Monitoring"];
+    security     [label="Njord.Security"];
+  }
+
+  subgraph cluster_core {
+    label=<<b>Noyau</b> — aucune référence>;
+    style="rounded,filled"; fillcolor="#FFF8E1"; color="#FFB300"; fontname="Segoe UI"; fontsize=12;
+    node [fillcolor="#FFECB3"];
+    domain [label="Njord.Domain", penwidth=2];
+  }
+
+  // ================================================================== Métier → métier (vert)
+  edge [color="#7CB342", penwidth=1.4];
+  optimization -> backtest;
+  backtest     -> engine;
+  backtest     -> data;
+  engine       -> strategy;
+  engine       -> risk;
+  engine       -> execution;
+  engine       -> data;
+  strategy     -> analytics;
+  risk         -> pricing;
+  data         -> reference;
+
+  // ================================================================== Technique → métier : implémente les ports (turquoise)
+  edge [color="#26A69A", penwidth=1.4];
+  scripting -> strategy  [label=" IStrategyCompiler", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
+  storage   -> data      [label=" IMarketDataStore", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
+  storage   -> reference;
+  storage   -> execution [label=" IEventJournal", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
+  conn      -> data      [label=" fournisseurs", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
+  conn      -> execution [label=" venues", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
+
+  // ================================================================== Technique → technique / contrats (turquoise clair)
+  edge [color="#80CBC4", penwidth=1.1];
+  bus     -> platform;
+  bus     -> contracts;
+  storage -> platform;
+  conn    -> pabs;
+
+  // ================================================================== Présentation (bleu)
+  edge [color="#42A5F5", penwidth=1.1];
+  p_data    -> uicore;
+  p_chart   -> uicore;
+  p_studio  -> uicore;
+  p_trading -> uicore;
+  p_chart   -> analytics [label=" indicateurs", fontname="Segoe UI", fontsize=9, fontcolor="#1E88E5"];
+  p_studio  -> scripting [label=" complétion", fontname="Segoe UI", fontsize=9, fontcolor="#1E88E5"];
+  p_studio  -> pabs [ltail=cluster_ui_plugins];
+  uicore    -> uictrl;
+  uicore    -> bus;
+  uicore    -> contracts;
+
+  // ================================================================== Contrats et couches → noyau (ambre, résumées)
+  edge [color="#FFA000", penwidth=1.6];
+  contracts -> domain;
+  pabs      -> domain;
+  execution -> domain [ltail=cluster_business, label=" tous les modules", fontname="Segoe UI", fontsize=9, fontcolor="#FF8F00"];
+
+  // ================================================================== Hosts : composition (gris)
+  edge [color="#90A4AE", penwidth=1];
+  app    -> uicore;
+  host   -> bus;      host -> storage;   host -> platform;
+  host   -> data;     host -> reference; host -> pricing; host -> monitoring; host -> security;
+  live   -> engine;   live -> scripting; live -> storage; live -> bus; live -> monitoring;
+  worker -> optimization; worker -> scripting; worker -> storage; worker -> bus;
+
+  // Chargement dynamique : pas de référence de compilation
+  edge [style=dashed, color="#90A4AE", arrowhead=empty];
+  app  -> p_studio [lhead=cluster_ui_plugins, label=" charge à l'exécution", fontname="Segoe UI", fontsize=9, fontcolor="#78909C"];
+  host -> conn     [lhead=cluster_connectors, label=" charge à l'exécution", fontname="Segoe UI", fontsize=9, fontcolor="#78909C"];
+
+  // ================================================================== Légende
+  legend [shape=plain, style="", label=<
+    <table border="1" cellborder="0" cellspacing="2" cellpadding="4" color="#B0BEC5" bgcolor="#FAFAFA">
+      <tr><td colspan="2" align="left"><b>Légende — références de projet</b></td></tr>
+      <tr><td align="left"><font color="#7CB342"><b>——→</b></font></td><td align="left">métier → métier</td></tr>
+      <tr><td align="left"><font color="#26A69A"><b>——→</b></font></td><td align="left">technique → métier (implémente un port)</td></tr>
+      <tr><td align="left"><font color="#80CBC4"><b>——→</b></font></td><td align="left">technique → technique ou contrats</td></tr>
+      <tr><td align="left"><font color="#42A5F5"><b>——→</b></font></td><td align="left">présentation</td></tr>
+      <tr><td align="left"><font color="#FFA000"><b>——→</b></font></td><td align="left">vers le noyau</td></tr>
+      <tr><td align="left"><font color="#90A4AE">——→</font></td><td align="left">composition par les hosts</td></tr>
+      <tr><td align="left"><font color="#90A4AE">- - ▷</font></td><td align="left">chargement dynamique (aucune référence)</td></tr>
+      <tr><td colspan="2" align="left"><font point-size="9"><b>Règle :</b> aucune flèche ne part du métier vers la technique,<br/>la présentation ou les hosts. Le métier ne voit que le noyau.</font></td></tr>
+    </table>>];
+  domain -> legend [style=invis];
+}

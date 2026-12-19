@@ -1,0 +1,25 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path="CLAUDE.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="NuGet.config" />
+  </Folder>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Core/">
+    <Project Path="src/Core/Njord.Domain/Njord.Domain.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Infrastructure/" />
+  <Folder Name="/src/Hosts/" />
+  <Folder Name="/src/Ui/" />
+  <Folder Name="/src/Plugins/" />
+  <Folder Name="/tests/">
+    <Project Path="tests/Njord.Architecture.Tests/Njord.Architecture.Tests.csproj" />
+    <Project Path="tests/Njord.Business.Tests/Njord.Business.Tests.csproj" />
+    <Project Path="tests/Njord.Domain.Tests/Njord.Domain.Tests.csproj" />
+  </Folder>
+</Solution>

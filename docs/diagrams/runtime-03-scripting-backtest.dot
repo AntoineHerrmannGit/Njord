@@ -1,0 +1,103 @@
+// Njord — Runtime 3 : écriture d'une stratégie et backtest.
+// Du code source (ou de l'éditeur visuel) jusqu'au rapport de performance.
+// Rendu : dot -Tsvg runtime-03-scripting-backtest.dot -o runtime-03-scripting-backtest.svg
+
+digraph NjordRuntimeBacktest {
+  graph [
+    label=<<b>Njord — Runtime 3 : scripting et backtest</b><br/><font point-size="11">Édition, versionnement, compilation, rejeu déterministe, rapport — exigences STRAT-01 à 07, BT-01 à 09</font>>,
+    labelloc=t, fontname="Segoe UI", fontsize=20,
+    rankdir=LR, compound=true, newrank=true, nodesep=0.35, ranksep=0.75, pad=0.4
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, penwidth=1.3,
+        margin="0.16,0.07", color="#455A64", fillcolor="white"];
+  edge [fontname="Segoe UI", fontsize=9, color="#78909C", fontcolor="#607D8B", arrowsize=0.7, penwidth=1.2];
+
+  subgraph cluster_ui {
+    label=<<b>Processus UI</b> — Plugin StrategyStudio>; style="rounded,filled"; fillcolor="#E3F2FD"; color="#64B5F6"; fontname="Segoe UI";
+    node [fillcolor="#BBDEFB"];
+    visual  [label=<<b>Éditeur visuel</b><br/><font point-size="9">Briques standard (J3)</font>>];
+    codegen [label=<<b>Générateur de code</b><br/><font point-size="9">Graphe → C# lisible</font>>];
+    editor  [label=<<b>Éditeur C#</b><br/><font point-size="9">AvaloniaEdit</font>>];
+    lang    [label=<<b>Services de langage</b><br/><font point-size="9">Njord.Scripting : complétion, diagnostics</font>>];
+    launch  [label=<<b>Lancement</b><br/><font point-size="9">Version, univers, période, modèle d'exécution</font>>];
+    report  [label=<<b>Rapport de performance</b><br/><font point-size="9">P&amp;L, Sharpe, drawdowns, trades, comparaison</font>>];
+  }
+
+  subgraph cluster_host {
+    label=<<b>Processus Host</b>>; style="rounded,filled"; fillcolor="#E0F2F1"; color="#4DB6AC"; fontname="Segoe UI";
+    node [fillcolor="#B2DFDB"];
+    s_strat [label=<<b>Service Stratégies</b><br/><font point-size="9">Sources, versions (empreinte code + paramètres)</font>>];
+    s_runs  [label=<<b>Service Runs</b><br/><font point-size="9">Création du run, suivi, résultats</font>>];
+    superv  [label=<<b>Supervision</b><br/><font point-size="9">Démarre et surveille les workers</font>>];
+  }
+
+  subgraph cluster_worker {
+    label=<<b>Worker backtest</b> — un processus par run>; style="rounded,filled"; fillcolor="#E8EAF6"; color="#7986CB"; fontname="Segoe UI";
+    node [fillcolor="#C5CAE9"];
+    compile [label=<<b>Compilation</b><br/><font point-size="9">Roslyn → AssemblyLoadContext déchargeable<br/>cache par empreinte</font>>];
+    replay  [label=<<b>Flux de rejeu</b><br/><font point-size="9">Lecture directe, fusion multi-instruments<br/>dans l'ordre du temps</font>>];
+    clock   [label=<<b>Horloge simulée</b><br/><font point-size="9">Avancée par les événements</font>>, shape=ellipse];
+
+    subgraph cluster_engine {
+      label=<<b>Njord.Engine — mode replay</b> (mêmes handlers que Live, appelés en séquence)>;
+      style="rounded,dashed"; color="#5C6BC0"; fontsize=10;
+      h_strat [label=<<b>Stratégie</b>>];
+      h_risk  [label=<<b>Risque pré-trade</b>>];
+      h_oms   [label=<<b>OMS</b>>];
+      h_venue [label=<<b>Venue simulée</b><br/><font point-size="9">Modèles de remplissage et de coûts</font>>];
+    }
+    vector  [label=<<b>Moteur vectorisé</b><br/><font point-size="9">Alternative rapide, sur barres</font>>, style="rounded,dashed,filled"];
+    results [label=<<b>Calcul des résultats</b><br/><font point-size="9">Journal → positions, P&amp;L, métriques</font>>];
+  }
+
+  subgraph cluster_disk {
+    label=<<b>Disque local</b>>; style="rounded,filled"; fillcolor="#FFF8E1"; color="#FFB300"; fontname="Segoe UI";
+    node [shape=cylinder, fillcolor="#FFECB3", color="#FF8F00"];
+    d_strat [label=<<b>strategies/</b><br/><font point-size="9">Sources .cs</font>>];
+    d_md    [label="marketdata/"];
+    d_runs  [label=<<b>runs/&lt;id&gt;/</b><br/><font point-size="9">Manifeste, journal, séries</font>>];
+  }
+
+  // ---- S. Écriture de la stratégie
+  edge [color="#1E88E5", fontcolor="#1565C0"];
+  visual  -> codegen [label="S1"];
+  codegen -> editor  [label="S2. code éjectable"];
+  editor  -> lang    [label="S3. frappe", dir=both];
+  editor  -> s_strat [label="S4. enregistrer", color="#00897B", fontcolor="#00796B"];
+  s_strat -> d_strat [label="S5", color="#FF8F00", fontcolor="#E65100", dir=both];
+
+  // ---- B. Lancement et exécution du backtest
+  edge [color="#00897B", fontcolor="#00796B"];
+  launch -> s_runs [label="B1. paramètres du run"];
+  s_runs -> d_runs [label="B2. manifeste", color="#FF8F00", fontcolor="#E65100"];
+  s_runs -> superv [label="B3"];
+  superv -> compile [lhead=cluster_worker, label="B4. démarre le worker", color="#3949AB", fontcolor="#3949AB"];
+  compile -> s_strat [label="B5. source de la version", constraint=false];
+
+  edge [color="#5C6BC0", fontcolor="#3949AB", penwidth=1.6];
+  compile -> h_strat [label="B6. instance"];
+  d_md    -> replay  [label="B7. partitions", color="#FF8F00", fontcolor="#E65100", style=dotted, penwidth=1.2];
+  replay  -> clock   [label="B8"];
+  replay  -> h_strat [label="B9. événements"];
+  h_strat -> h_risk  [label="ordres"];
+  h_risk  -> h_oms;
+  h_oms   -> h_venue;
+  h_venue -> h_strat [label="exécutions", constraint=false];
+  h_oms   -> results [label="B10. événements"];
+  d_md    -> vector  [style=dotted, color="#FF8F00", penwidth=1.2];
+  vector  -> results [style=dashed];
+
+  // ---- R. Résultats
+  edge [color="#00897B", fontcolor="#00796B", penwidth=1.2];
+  results -> d_runs [label="R1. journal + séries", color="#FF8F00", fontcolor="#E65100"];
+  results -> s_runs [label="R2. progression, fin", style=dashed, constraint=false];
+  s_runs  -> report [label="R3. résultats", constraint=false];
+
+  legend [shape=plain, style="", label=<
+    <table border="1" cellborder="0" cellspacing="2" cellpadding="4" color="#B0BEC5" bgcolor="#FAFAFA">
+      <tr><td align="left"><b>Garanties</b></td></tr>
+      <tr><td align="left">Même code de stratégie, mêmes handlers qu'en live : seuls l'horloge, la source et la venue changent.</td></tr>
+      <tr><td align="left">Reproductible : un run relancé avec la même version et les mêmes données donne le même résultat.</td></tr>
+      <tr><td align="left">Un crash de stratégie n'affecte que son worker.</td></tr>
+    </table>>];
+}

@@ -1,0 +1,92 @@
+using Njord.Architecture.Tests.Projects;
+using Njord.Architecture.Tests.Rules;
+
+namespace Njord.Architecture.Tests.Tests;
+
+public sealed class ProjectReferenceTests
+{
+    [Fact]
+    public void Solution_projects_reference_only_allowed_layers()
+    {
+        // Given
+        var projects = SolutionProjectCatalog.All.ToDictionary(project => project.Name, StringComparer.Ordinal);
+
+        // When
+        var violations = projects.Values
+            .SelectMany(source => source.ProjectReferences
+                .Select(name => (source, target: projects[name]))
+                .Select(pair => LayerDependencyRules.FindViolation(pair.source, pair.target) is { } reason
+                    ? $"{pair.source.Name} -> {pair.target.Name}: {reason}"
+                    : null))
+            .OfType<string>()
+            .ToList();
+
+        // Then
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Core_business_and_contract_projects_reference_no_package()
+    {
+        // Given / When
+        var violations = SolutionProjectCatalog.All
+            .Where(project => LayerDependencyRules.ForbidsPackages(project.Layer) && project.PackageReferences.Count > 0)
+            .Select(project => $"{project.Name}: {string.Join(", ", project.PackageReferences)}")
+            .ToList();
+
+        // Then
+        Assert.Empty(violations);
+    }
+
+    [Fact]
+    public void Business_module_referencing_a_technical_project_is_rejected()
+    {
+        // Given
+        var data = Project("Njord.Data", Layer.Business);
+        var storage = Project("Njord.Storage", Layer.Technical);
+
+        // When
+        var violation = LayerDependencyRules.FindViolation(data, storage);
+
+        // Then
+        Assert.NotNull(violation);
+    }
+
+    [Fact]
+    public void Business_reference_missing_from_the_matrix_is_rejected()
+    {
+        // Given
+        var pricing = Project("Njord.Pricing", Layer.Business);
+        var risk = Project("Njord.Risk", Layer.Business);
+
+        // When / Then
+        Assert.NotNull(LayerDependencyRules.FindViolation(pricing, risk));
+        Assert.Null(LayerDependencyRules.FindViolation(risk, pricing));
+    }
+
+    [Fact]
+    public void Presentation_may_reference_only_pure_business_libraries()
+    {
+        // Given
+        var charting = Project("Njord.Plugin.Charting", Layer.Presentation);
+
+        // When / Then
+        Assert.Null(LayerDependencyRules.FindViolation(charting, Project("Njord.Analytics", Layer.Business)));
+        Assert.NotNull(LayerDependencyRules.FindViolation(charting, Project("Njord.Execution", Layer.Business)));
+    }
+
+    [Fact]
+    public void Plugins_and_hosts_are_never_referenced()
+    {
+        // Given
+        var host = Project("Njord.Host", Layer.Host);
+        var connector = Project("Njord.Connector.Vendor", Layer.Technical, isLoadedDynamically: true);
+
+        // When / Then
+        Assert.NotNull(LayerDependencyRules.FindViolation(host, connector));
+        Assert.NotNull(LayerDependencyRules.FindViolation(Project("Njord.Ui.Core", Layer.Presentation), host));
+    }
+
+    private static SolutionProject Project(string name, Layer layer, bool isLoadedDynamically = false) =>
+        new(name, layer, isLoadedDynamically, [], []);
+}

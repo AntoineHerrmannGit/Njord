@@ -1,0 +1,124 @@
+// Njord — Runtime 5 : trading simulé et live.
+// Hot path, pilotage des stratégies, ordres manuels, risque et P&L, monitoring, reprise après crash.
+// Rendu : dot -Tsvg runtime-05-trading-live.dot -o runtime-05-trading-live.svg
+
+digraph NjordRuntimeLive {
+  graph [
+    label=<<b>Njord — Runtime 5 : trading simulé et live</b><br/><font point-size="11">Hot path, pilotage, risque, monitoring, reprise — exigences TRD, RSK, MON, NF-01</font>>,
+    labelloc=t, fontname="Segoe UI", fontsize=20,
+    rankdir=LR, compound=true, newrank=true, nodesep=0.35, ranksep=0.7, pad=0.4
+  ];
+  node [shape=box, style="rounded,filled", fontname="Segoe UI", fontsize=11, penwidth=1.3,
+        margin="0.16,0.07", color="#455A64", fillcolor="white"];
+  edge [fontname="Segoe UI", fontsize=9, color="#78909C", fontcolor="#607D8B", arrowsize=0.7, penwidth=1.2];
+
+  vendors [label=<<b>Data vendor / broker</b><br/><font point-size="9">Flux temps réel</font>>, shape=component, fillcolor="#ECEFF1"];
+  brokers [label=<<b>Broker / FIX</b><br/><font point-size="9">ou aucun en paper trading</font>>, shape=component, fillcolor="#ECEFF1"];
+
+  subgraph cluster_ui {
+    label=<<b>Processus UI</b> — Plugin Trading>; style="rounded,filled"; fillcolor="#E3F2FD"; color="#64B5F6"; fontname="Segoe UI";
+    node [fillcolor="#BBDEFB"];
+    pilot   [label=<<b>Pilotage des stratégies</b><br/><font point-size="9">Démarrer, pause, paramètres</font>>];
+    ticket  [label=<<b>Ticket d'ordre</b><br/><font point-size="9">Ordres manuels</font>>];
+    blotter [label=<<b>Blotter · Positions · P&amp;L</b><br/><font point-size="9">Vues de risque</font>>];
+    killsw  [label=<<b>Kill switch</b>>, fillcolor="#FFCDD2", color="#C62828"];
+  }
+
+  subgraph cluster_host {
+    label=<<b>Processus Host</b>>; style="rounded,filled"; fillcolor="#E0F2F1"; color="#4DB6AC"; fontname="Segoe UI";
+    node [fillcolor="#B2DFDB"];
+    router [label=<<b>Routeur du bus</b>>];
+    s_mon  [label=<<b>Monitoring · Alertes</b><br/><font point-size="9">Santé, latences, règles d'alerte</font>>];
+    s_strat [label=<<b>Service Stratégies</b><br/><font point-size="9">Version à déployer</font>>];
+  }
+
+  subgraph cluster_live {
+    label=<<b>Processus Live</b>>; style="rounded,filled"; fillcolor="#FBE9E7"; color="#FF8A65"; fontname="Segoe UI";
+    node [fillcolor="#FFCCBC"];
+    control [label=<<b>Contrôle</b><br/><font point-size="9">Commandes, cycle de vie</font>>];
+    loader  [label=<<b>Chargement de stratégie</b><br/><font point-size="9">Njord.Scripting, ALC déchargeable</font>>];
+
+    subgraph cluster_hot {
+      label=<<b>Hot path</b> — anneaux Disruptor, un thread par étape, zéro allocation>;
+      style="rounded,filled"; fillcolor="#FFE0D6"; color="#E64A19"; fontsize=10;
+      feed  [label=<<b>Feed handlers</b>>];
+      ring  [label=<<b>Ring d'entrée</b>>, shape=doubleoctagon];
+      norm  [label=<<b>Normalisation</b><br/><font point-size="9">Carnet</font>>];
+      strat [label=<<b>Stratégies</b>>];
+      risk  [label=<<b>Risque pré-trade</b><br/><font point-size="9">Limites, collars, fat-finger</font>>];
+      oms   [label=<<b>OMS + routage</b>>];
+      venue [label=<<b>Venue</b><br/><font point-size="9">Broker / FIX ou simulée</font>>];
+    }
+
+    subgraph cluster_consumers {
+      label="Consommateurs hors chemin critique"; style="rounded,dashed"; color="#FF8A65"; fontsize=10;
+      node [style="rounded,dashed,filled", fillcolor="#FFF3E0"];
+      jwriter [label=<<b>Writer du journal</b>>];
+      proj    [label=<<b>Projections</b><br/><font point-size="9">Positions, P&amp;L, expositions, grecs</font>>];
+      lat     [label=<<b>Mesure de latence</b><br/><font point-size="9">Horodatage par étape</font>>];
+      publish [label=<<b>Publication</b><br/><font point-size="9">Conflatée</font>>];
+      recon   [label=<<b>Reprise</b><br/><font point-size="9">Snapshot + journal + rapprochement</font>>];
+    }
+  }
+
+  subgraph cluster_disk {
+    label=<<b>Disque local</b>>; style="rounded,filled"; fillcolor="#FFF8E1"; color="#FFB300"; fontname="Segoe UI";
+    node [shape=cylinder, fillcolor="#FFECB3", color="#FF8F00"];
+    d_jrn  [label=<<b>journal/</b><br/><font point-size="9">Événements, ajout seul, snapshots</font>>];
+  }
+
+  // ---- P. Déploiement et pilotage d'une stratégie
+  edge [color="#00897B", fontcolor="#00796B"];
+  pilot   -> router  [label="P1. démarrer la version V"];
+  router  -> control [label="P2"];
+  control -> s_strat [label="P3. source de V", constraint=false];
+  control -> loader  [label="P4. compiler, charger"];
+  loader  -> strat   [label="P5. instance active"];
+
+  // ---- H. Hot path
+  edge [color="#E64A19", fontcolor="#D84315", penwidth=2.2];
+  vendors -> feed  [label="H1. ticks, carnet", color="#78909C", fontcolor="#607D8B", penwidth=1.2];
+  feed    -> ring;
+  ring    -> norm;
+  norm    -> strat [label="H2"];
+  strat   -> risk  [label="H3. ordres"];
+  risk    -> oms   [label="H4. validés"];
+  oms     -> venue [label="H5"];
+  venue   -> brokers [dir=both, color="#78909C", penwidth=1.2];
+  venue   -> ring  [label="H6. accusés, exécutions", constraint=false];
+
+  // ---- M. Ordres manuels et kill switch : entrent dans l'anneau, donc passent par le risque
+  edge [color="#C62828", fontcolor="#C62828", penwidth=1.4];
+  ticket -> router [label="M1. ordre manuel", color="#00897B", fontcolor="#00796B"];
+  router -> ring   [label="M2. commande injectée", constraint=false];
+  killsw -> control [label="K. canal direct (sans le Host)", style=dashed, constraint=false];
+  control -> ring  [label="commandes"];
+
+  // ---- C. Consommateurs
+  edge [color="#FF8A65", fontcolor="#E64A19", penwidth=1.2, style=dashed];
+  ring -> jwriter;
+  ring -> proj;
+  ring -> lat;
+  jwriter -> d_jrn [label="C1. ajout seul", style=solid, color="#FF8F00", fontcolor="#E65100"];
+  proj    -> publish [label="C2"];
+  lat     -> publish;
+  publish -> router  [label="C3. flux conflatés", color="#00897B", fontcolor="#00796B"];
+  router  -> blotter [label="C4", color="#00897B", fontcolor="#00796B", style=solid];
+  router  -> s_mon   [label="C5. métriques", color="#00897B", fontcolor="#00796B", style=solid];
+  s_mon   -> blotter [label="alertes", color="#00897B", fontcolor="#00796B", constraint=false];
+
+  // ---- R. Reprise après crash
+  edge [color="#6D4C41", fontcolor="#6D4C41", style=dotted, penwidth=1.4];
+  d_jrn -> recon   [label="R1. dernier snapshot + fin du journal"];
+  recon -> venue   [label="R2. rapprochement avec le broker", constraint=false];
+  recon -> proj    [label="R3. état restauré", constraint=false];
+
+  legend [shape=plain, style="", label=<
+    <table border="1" cellborder="0" cellspacing="2" cellpadding="4" color="#B0BEC5" bgcolor="#FAFAFA">
+      <tr><td align="left"><b>Principes</b></td></tr>
+      <tr><td align="left"><font color="#D84315"><b>H</b></font> aucun IPC, aucune allocation, aucune I/O sur le hot path (objectif &lt; 10 ms, µs en interne)</td></tr>
+      <tr><td align="left"><font color="#C62828"><b>M</b></font> tout ordre, même manuel, entre dans l'anneau et passe par le risque pré-trade</td></tr>
+      <tr><td align="left"><font color="#C62828"><b>K</b></font> le kill switch reste disponible si le Host est tombé</td></tr>
+      <tr><td align="left">Paper trading : même processus, la venue simulée remplace le broker</td></tr>
+    </table>>];
+}

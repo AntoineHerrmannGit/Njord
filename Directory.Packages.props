@@ -1,0 +1,13 @@
+<Project>
+  <!-- Central Package Management: one version per package for the whole solution (docs/03-bonnes-pratiques.md §12).
+       Every package must first be listed in docs/02-architecture.md §14. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
+  </PropertyGroup>
+  <!-- Test-only packages (never shipped). Roslyn here is used by the architecture tests to parse sources. -->
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+</Project>
