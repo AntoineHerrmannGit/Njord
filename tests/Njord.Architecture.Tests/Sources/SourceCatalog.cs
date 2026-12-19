@@ -7,7 +7,8 @@ internal static class SourceCatalog
 
     private static readonly Lazy<IReadOnlyList<SourceFile>> _files = new(Load);
 
-    public static IReadOnlyList<SourceFile> All => _files.Value;
+    public static IReadOnlyList<SourceFile> All
+        => _files.Value;
 
     private static List<SourceFile> Load()
     {
@@ -22,6 +23,7 @@ internal static class SourceCatalog
             .ToList();
     }
 
-    private static bool IsGenerated(string relativePath) =>
-        relativePath.Contains("/obj/", StringComparison.Ordinal) || relativePath.Contains("/bin/", StringComparison.Ordinal);
+    private static bool IsGenerated(string relativePath)
+
+        => relativePath.Contains("/obj/", StringComparison.Ordinal) || relativePath.Contains("/bin/", StringComparison.Ordinal);
 }

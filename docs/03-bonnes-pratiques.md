@@ -88,6 +88,16 @@ Autres règles :
 - `var` quand le type est évident à la lecture de la ligne ; type explicite sinon.
 - Accolades toujours, même pour une instruction unique.
 - Une instruction par ligne ; lignes de 140 caractères au plus.
+- **Expression body à la ligne** : dans un membre à corps d'expression (méthode, propriété, accesseur, constructeur, opérateur, fonction locale), le `=>` commence toujours une nouvelle ligne indentée, jamais sur la ligne de la déclaration. La signature se lit seule, la logique en dessous. Les lambdas et les branches d'expressions *switch* ne sont pas concernées. *(bloquant : test d'architecture)*
+
+```csharp
+// Oui
+public Timestamp Now
+    => new(_nowNanoseconds);
+
+// Non
+public Timestamp Now => new(_nowNanoseconds);
+```
 - Expressions *switch* et *pattern matching* plutôt que des chaînes de `if`/`else if`.
 - Pas de nombres magiques : constantes nommées ou paramètres de configuration.
 
@@ -294,7 +304,7 @@ public void Order_exceeding_max_position_is_rejected()
 | Contrôle | Contenu | Quand |
 |---|---|---|
 | **CI Windows + Linux** | Build, tests techniques et business, `dotnet format --verify-no-changes` | Chaque pull request et chaque commit sur `main` |
-| **Tests d'architecture** | Règles de couches (métier ↛ technique, présentation, hosts), un type par fichier, aucun type imbriqué, pas de `DateTime.Now` dans le métier, pas de service locator | Avec les tests, en CI |
+| **Tests d'architecture** | Règles de couches (métier ↛ technique, présentation, hosts), un type par fichier, aucun type imbriqué, pas de `DateTime.Now` dans le métier, pas de service locator, régions business, pas d'attente bloquante, expression body à la ligne | Avec les tests, en CI |
 | **Benchmarks de non-régression** | Latence et allocations des étapes du hot path comparées à une référence ; échec en cas de régression | En CI sur les projets du hot path |
 | **Revue de code** | Checklist du §16 | Chaque pull request |
 
@@ -347,3 +357,4 @@ public void Order_exceeding_max_position_is_rejected()
 | 18/12/2026 | Central Package Management, versions épinglées. |
 | 18/12/2026 | `CLAUDE.md` du projet ; tests locaux avant PR ; relecture humaine du code généré. |
 | 18/12/2026 | Régions business pour la lisibilité : membres regroupés par capacité métier, régions techniques interdites, pas d'imbrication, pas de régions dans les petits types. |
+| 19/12/2026 | Expression body : le `=>` d'un membre commence toujours une nouvelle ligne indentée ; lambdas et expressions *switch* exclues. |

@@ -7,7 +7,8 @@ public sealed class NoBlockingWaitRuleTests
     private readonly NoBlockingWaitRule _rule = new();
 
     [Fact]
-    public void Repository_never_blocks_on_a_task() => SourceRuleAssert.RepositoryComplies(_rule);
+    public void Repository_never_blocks_on_a_task()
+        => SourceRuleAssert.RepositoryComplies(_rule);
 
     [Theory]
     [InlineData("task.Wait();")]

@@ -9,10 +9,12 @@ internal sealed class NoSystemClockRule : ISourceRule
     private static readonly HashSet<string> _clockTypes = ["DateTime", "DateTimeOffset", "System.DateTime", "System.DateTimeOffset"];
     private static readonly HashSet<string> _clockMembers = ["Now", "UtcNow", "Today"];
 
-    public bool AppliesTo(SourceFile file) => file.IsCoreOrBusiness;
+    public bool AppliesTo(SourceFile file)
+        => file.IsCoreOrBusiness;
 
-    public IEnumerable<string> Check(SourceFile file) =>
-        file.Root.DescendantNodes()
+    public IEnumerable<string> Check(SourceFile file)
+
+        => file.Root.DescendantNodes()
             .OfType<MemberAccessExpressionSyntax>()
             .Where(access => _clockMembers.Contains(access.Name.Identifier.Text)
                 && _clockTypes.Contains(access.Expression.ToString()))

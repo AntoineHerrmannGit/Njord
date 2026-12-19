@@ -22,7 +22,7 @@ public sealed class ProjectReferenceTests
             .ToList();
 
         // Then
-        Assert.Empty(violations);
+        ViolationAssert.None(violations);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class ProjectReferenceTests
             .ToList();
 
         // Then
-        Assert.Empty(violations);
+        ViolationAssert.None(violations);
     }
 
     [Fact]
@@ -87,6 +87,7 @@ public sealed class ProjectReferenceTests
         Assert.NotNull(LayerDependencyRules.FindViolation(Project("Njord.Ui.Core", Layer.Presentation), host));
     }
 
-    private static SolutionProject Project(string name, Layer layer, bool isLoadedDynamically = false) =>
-        new(name, layer, isLoadedDynamically, [], []);
+    private static SolutionProject Project(string name, Layer layer, bool isLoadedDynamically = false)
+
+        => new(name, layer, isLoadedDynamically, [], []);
 }

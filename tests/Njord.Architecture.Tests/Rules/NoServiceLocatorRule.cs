@@ -9,10 +9,12 @@ internal sealed class NoServiceLocatorRule : ISourceRule
     private static readonly HashSet<string> _resolutionMethods =
         ["GetService", "GetRequiredService", "GetServices", "GetKeyedService", "GetRequiredKeyedService"];
 
-    public bool AppliesTo(SourceFile file) => file.RelativePath.StartsWith("src/", StringComparison.Ordinal) && !file.IsHost;
+    public bool AppliesTo(SourceFile file)
+        => file.RelativePath.StartsWith("src/", StringComparison.Ordinal) && !file.IsHost;
 
-    public IEnumerable<string> Check(SourceFile file) =>
-        file.Root.DescendantNodes()
+    public IEnumerable<string> Check(SourceFile file)
+
+        => file.Root.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
             .Select(invocation => invocation.Expression switch
             {
