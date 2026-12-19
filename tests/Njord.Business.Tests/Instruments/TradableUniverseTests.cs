@@ -22,7 +22,7 @@ public sealed class TradableUniverseTests
     public void Session_trades_the_tradable_universe_and_reports_what_it_leaves_out()
     {
         // Given reference data with a tradable share, an index and a share known only for research
-        var share = Share(1, new TradingRules(new TickSize(Price.FromDecimal(0.01m)), Quantity.FromDecimal(1m), 1m));
+        var share = Share(1, new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.01m))), Quantity.FromDecimal(1m), 1m));
         var index = new Instrument(
             new InstrumentId(2), "S&P 500", new Venue("XCBO"), _usd, QuoteConvention.Price, _listing, null, new IndexTerms(
                 IndexReturnType.PriceReturn));
@@ -45,13 +45,13 @@ public sealed class TradableUniverseTests
         // Given an OAT quoted in percent of par (multiplier 10) and an E-mini future (50 USD per point)
         var oat = new Instrument(
             new InstrumentId(10), "OAT 2.5% 2030", new Venue("XOFF"), _eur, QuoteConvention.PercentOfPar, _listing,
-            new TradingRules(new TickSize(Price.FromDecimal(0.001m)), Quantity.FromDecimal(1m), 10m),
+            new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.001m))), Quantity.FromDecimal(1m), 10m),
             new BondTerms(
                 new DateOnly(2020, 5, 25), new DateOnly(2030, 5, 25), 1_000m, new FixedCoupon(0.025m, CouponFrequency.Annual),
                 DayCountConvention.ActActIcma, BusinessDayConvention.Following, 2, RedemptionType.Bullet));
         var es = new Instrument(
             new InstrumentId(11), "E-mini S&P 500 March 2027", new Venue("XCME"), _usd, QuoteConvention.Price, _listing,
-            new TradingRules(new TickSize(Price.FromDecimal(0.25m)), Quantity.FromDecimal(1m), 50m),
+            new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.25m))), Quantity.FromDecimal(1m), 50m),
             new FutureTerms("ES", new ContractMonth(2027, 3), new DateOnly(2027, 3, 19), SettlementMethod.Cash, new InstrumentId(2)));
         var specs = TradableUniverse.Build([oat, es]).Specs;
 
@@ -68,7 +68,7 @@ public sealed class TradableUniverseTests
     public void Order_exposure_is_checked_against_a_limit_without_floating_point()
     {
         // Given a share in the universe and an exposure limit of 1 000 000 USD, converted once at session start
-        var rules = new TradingRules(new TickSize(Price.FromDecimal(0.01m)), Quantity.FromDecimal(1m), 1m);
+        var rules = new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.01m))), Quantity.FromDecimal(1m), 1m);
         var specs = TradableUniverse.Build([Share(1, rules)]).Specs;
         var limit = Exposure.FromDecimal(1_000_000m);
 
@@ -87,7 +87,7 @@ public sealed class TradableUniverseTests
         // Given a future whose last trading day is 19 March 2027
         var es = new Instrument(
             new InstrumentId(11), "E-mini S&P 500 March 2027", new Venue("XCME"), _usd, QuoteConvention.Price, _listing,
-            new TradingRules(new TickSize(Price.FromDecimal(0.25m)), Quantity.FromDecimal(1m), 50m),
+            new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.25m))), Quantity.FromDecimal(1m), 50m),
             new FutureTerms("ES", new ContractMonth(2027, 3), new DateOnly(2027, 3, 19), SettlementMethod.Cash, null));
         var spec = Spec(TradableUniverse.Build([es]).Specs, es.Id);
 

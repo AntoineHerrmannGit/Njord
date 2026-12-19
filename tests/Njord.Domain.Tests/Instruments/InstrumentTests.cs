@@ -43,7 +43,9 @@ public sealed class InstrumentTests
     public void Instruments_with_the_same_definition_are_equal()
     {
         Assert.Equal(Share(), Share());
-        Assert.NotEqual(Share(), Share(new TradingRules(new TickSize(Price.FromDecimal(0.0001m)), Quantity.FromDecimal(1m), 1m)));
+        var finerTick = new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.0001m))), Quantity.FromDecimal(1m), 1m);
+
+        Assert.NotEqual(Share(), Share(finerTick));
     }
 
     [Fact]
@@ -101,8 +103,8 @@ public sealed class InstrumentTests
         var bond = new BondTerms(
             new DateOnly(2020, 5, 25), new DateOnly(2030, 5, 25), 1_000m, new FixedCoupon(0.025m, CouponFrequency.Annual),
             DayCountConvention.ActActIcma, BusinessDayConvention.Following, 2, RedemptionType.Bullet);
-        var rules = new TradingRules(new TickSize(Price.FromDecimal(0.001m)), Quantity.FromDecimal(1m), 10m);
-        var wrongRules = new TradingRules(new TickSize(Price.FromDecimal(0.001m)), Quantity.FromDecimal(1m), 1m);
+        var rules = new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.001m))), Quantity.FromDecimal(1m), 10m);
+        var wrongRules = new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.001m))), Quantity.FromDecimal(1m), 1m);
 
         Assert.Equal(
             AssetClass.Bond, new Instrument(Id, "OAT", OverTheCounter, Eur, QuoteConvention.PercentOfPar, Listing, rules, bond).AssetClass);

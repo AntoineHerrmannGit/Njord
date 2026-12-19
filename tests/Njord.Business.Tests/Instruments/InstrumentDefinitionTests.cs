@@ -26,7 +26,7 @@ public sealed class InstrumentDefinitionTests
         // Given a bond of face value 1 000, quoted in percent of par, with a multiplier of face value / 100
         var oat = new Instrument(
             new InstrumentId(10), "OAT 2.5% 2030", _overTheCounter, _eur, QuoteConvention.PercentOfPar, _listing,
-            new TradingRules(new TickSize(Price.FromDecimal(0.001m)), Quantity.FromDecimal(1m), 10m),
+            new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.001m))), Quantity.FromDecimal(1m), 10m),
             new BondTerms(
                 new DateOnly(2020, 5, 25), new DateOnly(2030, 5, 25), 1_000m, new FixedCoupon(0.025m, CouponFrequency.Annual),
                 DayCountConvention.ActActIcma, BusinessDayConvention.Following, 2, RedemptionType.Bullet));
@@ -44,7 +44,7 @@ public sealed class InstrumentDefinitionTests
         // Given an E-mini S&P 500 future worth 50 USD per index point
         var es = new Instrument(
             new InstrumentId(11), "E-mini S&P 500 March 2027", _cme, _usd, QuoteConvention.Price, _listing,
-            new TradingRules(new TickSize(Price.FromDecimal(0.25m)), Quantity.FromDecimal(1m), 50m),
+            new TradingRules(TickTable.Constant(new TickSize(Price.FromDecimal(0.25m))), Quantity.FromDecimal(1m), 50m),
             new FutureTerms("ES", new ContractMonth(2027, 3), new DateOnly(2027, 3, 19), SettlementMethod.Cash, new InstrumentId(1)));
 
         // When two contracts are valued at 6 000 points

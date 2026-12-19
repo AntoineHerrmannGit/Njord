@@ -25,7 +25,7 @@ public readonly record struct InstrumentSpec
         Currency currency,
         AssetClass assetClass,
         QuoteConvention quotation,
-        TickSize tickSize,
+        TickTableId tickTable,
         Quantity lotSize,
         Multiplier multiplier,
         Timestamp tradableUntil,
@@ -41,7 +41,7 @@ public readonly record struct InstrumentSpec
         Currency = currency;
         _assetClass = (byte)assetClass;
         _quotation = (byte)quotation;
-        TickSize = tickSize;
+        TickTable = tickTable;
         LotSize = lotSize;
         Multiplier = multiplier;
         TradableUntil = tradableUntil;
@@ -70,8 +70,8 @@ public readonly record struct InstrumentSpec
     public QuoteConvention Quotation
         => (QuoteConvention)_quotation;
 
-    /// <summary>Price step, for order validation and rounding.</summary>
-    public TickSize TickSize { get; }
+    /// <summary>Tick table of the instrument in the session <see cref="TickTableSet"/>, for order validation and rounding.</summary>
+    public TickTableId TickTable { get; }
 
     /// <summary>Quantity step, for order validation.</summary>
     public Quantity LotSize { get; }

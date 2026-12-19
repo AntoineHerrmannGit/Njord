@@ -13,9 +13,15 @@ namespace Njord.Engine.Instruments;
 public static class InstrumentSpecCompiler
 {
     /// <summary>Compiles <paramref name="instrument"/>; false, with the rejection, when it cannot be traded.</summary>
-    public static bool TryCompile(Instrument instrument, out InstrumentSpec spec, [NotNullWhen(false)] out InstrumentRejection? rejection)
+    /// <remarks>The tick table of a compiled instrument is registered in <paramref name="tickTables"/>.</remarks>
+    public static bool TryCompile(
+        Instrument instrument,
+        TickTableCatalog tickTables,
+        out InstrumentSpec spec,
+        [NotNullWhen(false)] out InstrumentRejection? rejection)
     {
         ArgumentNullException.ThrowIfNull(instrument);
+        ArgumentNullException.ThrowIfNull(tickTables);
         spec = default;
 
         var trading = instrument.Trading;
@@ -42,7 +48,7 @@ public static class InstrumentSpecCompiler
             instrument.Currency,
             instrument.AssetClass,
             instrument.Quotation,
-            trading.TickSize,
+            tickTables.Register(trading.TickTable),
             trading.LotSize,
             multiplier,
             TradableUntil(instrument),

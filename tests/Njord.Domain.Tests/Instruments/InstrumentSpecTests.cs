@@ -26,7 +26,7 @@ public sealed class InstrumentSpecTests
         Assert.Equal(Usd, spec.Currency);
         Assert.Equal(AssetClass.Option, spec.AssetClass);
         Assert.Equal(QuoteConvention.Price, spec.Quotation);
-        Assert.Equal(new TickSize(Price.FromDecimal(0.01m)), spec.TickSize);
+        Assert.Equal(new TickTableId(3), spec.TickTable);
         Assert.Equal(Quantity.FromDecimal(1m), spec.LotSize);
         Assert.Equal(new Multiplier(100 * Multiplier.Scale), spec.Multiplier);
         Assert.Equal(Underlying, spec.Underlying);
@@ -56,7 +56,7 @@ public sealed class InstrumentSpecTests
 
     private static InstrumentSpec OptionSpec()
         => new(
-            Id, Nasdaq, Usd, AssetClass.Option, QuoteConvention.Price, new TickSize(Price.FromDecimal(0.01m)), Quantity.FromDecimal(1m),
+            Id, Nasdaq, Usd, AssetClass.Option, QuoteConvention.Price, new TickTableId(3), Quantity.FromDecimal(1m),
             new Multiplier(100 * Multiplier.Scale), new Timestamp(10_000), Underlying, Price.FromDecimal(150m), OptionRight.Put,
             ExerciseStyle.American, Currency.None, Currency.None);
 }
