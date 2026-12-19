@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: event pipeline (live and replay modes), handlers and session preparation (architecture §6.2). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Engine</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
