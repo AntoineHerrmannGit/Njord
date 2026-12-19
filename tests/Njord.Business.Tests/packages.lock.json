@@ -131,6 +131,12 @@
       },
       "njord.domain": {
         "type": "Project"
+      },
+      "njord.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
       }
     }
   }

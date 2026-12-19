@@ -12,7 +12,9 @@
   <Folder Name="/src/Core/">
     <Project Path="src/Core/Njord.Domain/Njord.Domain.csproj" />
   </Folder>
-  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/Njord.Engine/Njord.Engine.csproj" />
+  </Folder>
   <Folder Name="/src/Infrastructure/">
     <Project Path="src/Infrastructure/Njord.Platform/Njord.Platform.csproj" />
   </Folder>
@@ -23,6 +25,7 @@
     <Project Path="tests/Njord.Architecture.Tests/Njord.Architecture.Tests.csproj" />
     <Project Path="tests/Njord.Business.Tests/Njord.Business.Tests.csproj" />
     <Project Path="tests/Njord.Domain.Tests/Njord.Domain.Tests.csproj" />
+    <Project Path="tests/Njord.Engine.Tests/Njord.Engine.Tests.csproj" />
     <Project Path="tests/Njord.Platform.Tests/Njord.Platform.Tests.csproj" />
   </Folder>
 </Solution>

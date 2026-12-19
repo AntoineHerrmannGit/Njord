@@ -26,10 +26,10 @@ public sealed record BondTerms : InstrumentTerms
             throw new ArgumentException($"A bond must mature after its issue ({issueDate} to {maturityDate}).", nameof(maturityDate));
         }
 
-        if (firstCouponDate is { } first && (first <= issueDate || first > maturityDate))
+        if (firstCouponDate is not null && (firstCouponDate <= issueDate || firstCouponDate > maturityDate))
         {
             throw new ArgumentException(
-                $"The first coupon date {first} must fall after the issue and by maturity.", nameof(firstCouponDate));
+                $"The first coupon date {firstCouponDate} must fall after the issue and by maturity.", nameof(firstCouponDate));
         }
 
         IssueDate = issueDate;

@@ -162,7 +162,8 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
   - `Instrument` : modèle métier hors hot path (`record`) : identité, nom, place, devise, convention de cotation (`QuoteConvention` : prix, % du pair, rendement, taux, volatilité normale), période de cotation, règles de négociation et caractéristiques par classe d'actifs. La classe d'actifs est déduite des caractéristiques.
   - `TradingRules` (pas de prix, pas de quantité, multiplicateur en `decimal`) : le notionnel vaut prix × quantité × multiplicateur pour toutes les classes. `null` quand l'instrument n'est pas négociable dans Njord : toujours pour un indice, et pour un instrument connu seulement pour la recherche ; le trading refuse un instrument non négociable.
   - Caractéristiques par classe d'actifs (`InstrumentTerms`) : actions, indices, futures, options, FX (comptant et terme standard), obligations (coupon fixe, variable ou zéro, remboursement in fine), repos, swaps (IRS, OIS, base, devises) et swaptions européennes. Dates contractuelles en `DateOnly`. Conventions de taux : `Tenor`, `RateIndex`, décompte des jours, ajustement des jours ouvrés, fréquence.
-  - **Deux niveaux pour l'OTC** : les produits standards cotés (swap 10 ans, repo O/N, swaption 1Y10Y) sont des instruments ; un contrat négocié (dates, nominal, taux, décote) relèvera du domaine du trading. Plus tard : swaps d'inflation, swaptions bermudéennes, obligations amortissables, remboursables ou indexées, grilles de pas de cotation, projection compacte pour le hot path.
+  - **Deux niveaux pour l'OTC** : les produits standards cotés (swap 10 ans, repo O/N, swaption 1Y10Y) sont des instruments ; un contrat négocié (dates, nominal, taux, décote) relèvera du domaine du trading. Plus tard : swaps d'inflation, swaptions bermudéennes, obligations amortissables, remboursables ou indexées, grilles de pas de cotation.
+  - **Projection compacte pour le hot path** : `InstrumentSpec` (`readonly record struct` de 72 octets, sans référence) reprend tous les champs de taille fixe utiles au trading (identité, place, devise, classe d'actifs, cotation, pas, `Multiplier`, fin de négociation, sous-jacent, prix d'exercice, call/put, style, devises FX) ; les champs sans objet restent vides. `Multiplier` est le multiplicateur en virgule fixe à 10⁻⁶, converti exactement depuis le `decimal` ; `Exposure` = prix × quantité × multiplicateur, exacte sur 128 bits à l'échelle 10⁻²¹, comparée aux limites de risque converties à l'avance.
   - Calendriers de cotation.
 - **Trading** : ordres, exécutions, positions, et les **événements** correspondants.
 - **Ports transverses** : `IClock`.
@@ -176,13 +177,15 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
 | `Njord.Analytics` | Indicateurs et statistiques, partagés par les graphiques et les stratégies | — (bibliothèque pure) | ANA-02, ANA-04 |
 | `Njord.Pricing` | Modèles de pricing, grecs, courbes, surfaces, calibration | `IPricingModel`, `ICurveBuilder`, `IVolSurfaceBuilder` | PRC-01…06 |
 | `Njord.Strategy` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `IStrategy`, `IStrategyContext`, `IStrategyCompiler` | STRAT-02, 03, 06, 07 |
-| `Njord.Engine` | Pipeline Disruptor, modes live et replay, handlers | `IEventHandler<T>` | NF-01, STRAT-02 |
+| `Njord.Engine` | Pipeline Disruptor, modes live et replay, handlers ; univers négociable de la session (`TradableUniverse`, `InstrumentSpecTable`) | `IEventHandler<T>` | NF-01, STRAT-02 |
 | `Njord.Backtest` | Moteurs événementiel et vectorisé, modèles de remplissage et de coûts, rapports | `IFillModel`, `ICostModel` | BT-01…09 |
 | `Njord.Optimization` | Recherche de paramètres, walk-forward, validation, allocation de portefeuille, répartition sur workers | `IOptimizer`, `IObjective` | OPT-01…05 |
 | `Njord.Execution` | OMS, ordres et états, routage, venue simulée, rapprochement | `IExecutionVenue`, `IOrderRouter` | TRD-01…09 |
 | `Njord.Risk` | Contrôles pré-trade, P&L, expositions, VaR, stress | `IPreTradeCheck`, `IPnlCalculator` | RSK-01…06 |
 | `Njord.Monitoring` | Métriques, latences, santé, alertes | `IAlertRule`, `INotifier` | MON-01…05 |
 | `Njord.Security` | **Points d'insertion uniquement** : implémentations par défaut sans effet | `ISecretProvider`, `IAccessPolicy`, `IAuditLog` | NF-08 |
+
+**Univers négociable de la session.** Au démarrage d'une session, hors du hot path, `Njord.Engine` compile chaque `Instrument` en `InstrumentSpec`. Un instrument non compilable (sans règles de négociation, multiplicateur non représentable, identifiant en double) n'a pas de spec : il est écarté avec une raison explicite, signalée à l'utilisateur dans l'interface pour qu'il corrige le référentiel, et la session continue sur l'univers négociable. La table des specs est immuable pendant la session : un tableau indexé par `InstrumentId` donne la position dans un tableau dense de specs (deux lectures, sans hachage ni allocation) ; ces positions servent aussi aux autres états par instrument du pipeline. Un ordre sur un instrument absent de la table est rejeté avec une raison explicite, sans interrompre le pipeline.
 
 ### 6.3 Couches et règles de dépendance
 

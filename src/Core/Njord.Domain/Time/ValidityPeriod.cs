@@ -10,9 +10,9 @@ public readonly record struct ValidityPeriod
     /// <exception cref="ArgumentException"><paramref name="until"/> is not after <paramref name="from"/>.</exception>
     public ValidityPeriod(Timestamp from, Timestamp? until = null)
     {
-        if (until is { } end && end <= from)
+        if (until is not null && until <= from)
         {
-            throw new ArgumentException($"A period must end after it starts ({from} to {end}).", nameof(until));
+            throw new ArgumentException($"A period must end after it starts ({from} to {until}).", nameof(until));
         }
 
         From = from;
@@ -35,7 +35,7 @@ public readonly record struct ValidityPeriod
 
     /// <summary>True when <paramref name="time"/> falls within the period.</summary>
     public bool Contains(Timestamp time)
-        => time >= From && (Until is not { } end || time < end);
+        => time >= From && (Until is null || time < Until);
 
     /// <summary>The same period, ended at <paramref name="until"/>.</summary>
     /// <exception cref="ArgumentException"><paramref name="until"/> is not after the start of the period.</exception>
@@ -44,5 +44,5 @@ public readonly record struct ValidityPeriod
 
     /// <summary>The period, e.g. <c>[2026-01-01T00:00:00.000000000Z, open)</c>.</summary>
     public override string ToString()
-        => $"[{From}, {(Until is { } end ? end.ToString() : "open")})";
+        => $"[{From}, {Until?.ToString() ?? "open"})";
 }
