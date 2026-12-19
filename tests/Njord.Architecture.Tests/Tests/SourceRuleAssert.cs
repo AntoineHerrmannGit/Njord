@@ -10,7 +10,7 @@ internal static class SourceRuleAssert
     public static void RepositoryComplies(ISourceRule rule)
     {
         var violations = SourceCatalog.All.Where(rule.AppliesTo).SelectMany(rule.Check).ToList();
-        Assert.Empty(violations);
+        ViolationAssert.None(violations);
     }
 
     /// <summary>Returns the violations found in a sample source.</summary>

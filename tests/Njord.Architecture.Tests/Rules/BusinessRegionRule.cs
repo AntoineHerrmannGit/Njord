@@ -17,7 +17,8 @@ internal sealed class BusinessRegionRule : ISourceRule
         "Members", "Public", "Private", "Internal", "Interface implementation", "Overrides", "Constants",
     };
 
-    public bool AppliesTo(SourceFile file) => true;
+    public bool AppliesTo(SourceFile file)
+        => true;
 
     public IEnumerable<string> Check(SourceFile file)
     {

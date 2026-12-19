@@ -7,7 +7,8 @@ public sealed class OneTypePerFileRuleTests
     private readonly OneTypePerFileRule _rule = new();
 
     [Fact]
-    public void Repository_files_declare_one_type_named_after_the_file() => SourceRuleAssert.RepositoryComplies(_rule);
+    public void Repository_files_declare_one_type_named_after_the_file()
+        => SourceRuleAssert.RepositoryComplies(_rule);
 
     [Fact]
     public void File_declaring_two_types_is_reported()

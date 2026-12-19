@@ -7,7 +7,8 @@ internal static class RepositoryRoot
 
     private static readonly Lazy<string> _path = new(Locate);
 
-    public static string Path => _path.Value;
+    public static string Path
+        => _path.Value;
 
     private static string Locate()
     {

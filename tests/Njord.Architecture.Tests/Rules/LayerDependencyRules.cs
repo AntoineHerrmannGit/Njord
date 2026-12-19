@@ -22,8 +22,8 @@ internal static class LayerDependencyRules
     };
 
     /// <summary>Layers whose projects may not reference any NuGet package.</summary>
-    public static bool ForbidsPackages(Layer layer) =>
-        layer is Layer.Core or Layer.Business or Layer.ApplicationContracts;
+    public static bool ForbidsPackages(Layer layer)
+        => layer is Layer.Core or Layer.Business or Layer.ApplicationContracts;
 
     /// <summary>Returns why <paramref name="source"/> may not reference <paramref name="target"/>, or null if it may.</summary>
     public static string? FindViolation(SolutionProject source, SolutionProject target)
@@ -53,6 +53,7 @@ internal static class LayerDependencyRules
         return allowed ? null : $"{source.Layer} may not reference {target.Layer} ({target.Name})";
     }
 
-    private static bool IsAllowedBusinessReference(string source, string target) =>
-        _businessReferences.TryGetValue(source, out var targets) && targets.Contains(target, StringComparer.Ordinal);
+    private static bool IsAllowedBusinessReference(string source, string target)
+
+        => _businessReferences.TryGetValue(source, out var targets) && targets.Contains(target, StringComparer.Ordinal);
 }

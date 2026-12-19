@@ -7,7 +7,8 @@ public sealed class BusinessRegionRuleTests
     private readonly BusinessRegionRule _rule = new();
 
     [Fact]
-    public void Repository_regions_are_named_after_business_capabilities() => SourceRuleAssert.RepositoryComplies(_rule);
+    public void Repository_regions_are_named_after_business_capabilities()
+        => SourceRuleAssert.RepositoryComplies(_rule);
 
     [Fact]
     public void Business_region_is_accepted()

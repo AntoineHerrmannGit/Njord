@@ -11,7 +11,8 @@ namespace Njord.Architecture.Tests.Rules;
 /// </summary>
 internal sealed class OneTypePerFileRule : ISourceRule
 {
-    public bool AppliesTo(SourceFile file) => true;
+    public bool AppliesTo(SourceFile file)
+        => true;
 
     public IEnumerable<string> Check(SourceFile file)
     {
@@ -39,10 +40,11 @@ internal sealed class OneTypePerFileRule : ISourceRule
         return fileName == typeName || (isPartial && fileName.StartsWith(typeName + ".", StringComparison.Ordinal));
     }
 
-    private static string Name(SyntaxNode type) => type switch
-    {
-        BaseTypeDeclarationSyntax declaration => declaration.Identifier.Text,
-        DelegateDeclarationSyntax declaration => declaration.Identifier.Text,
-        _ => "?",
-    };
+    private static string Name(SyntaxNode type)
+        => type switch
+        {
+            BaseTypeDeclarationSyntax declaration => declaration.Identifier.Text,
+            DelegateDeclarationSyntax declaration => declaration.Identifier.Text,
+            _ => "?",
+        };
 }

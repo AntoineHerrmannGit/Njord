@@ -7,7 +7,8 @@ internal static class SolutionProjectCatalog
 {
     private static readonly Lazy<IReadOnlyList<SolutionProject>> _projects = new(Load);
 
-    public static IReadOnlyList<SolutionProject> All => _projects.Value;
+    public static IReadOnlyList<SolutionProject> All
+        => _projects.Value;
 
     private static List<SolutionProject> Load()
     {

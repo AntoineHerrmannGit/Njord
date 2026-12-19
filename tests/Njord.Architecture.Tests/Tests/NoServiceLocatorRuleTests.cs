@@ -9,7 +9,8 @@ public sealed class NoServiceLocatorRuleTests
     private readonly NoServiceLocatorRule _rule = new();
 
     [Fact]
-    public void Production_code_outside_hosts_never_resolves_services() => SourceRuleAssert.RepositoryComplies(_rule);
+    public void Production_code_outside_hosts_never_resolves_services()
+        => SourceRuleAssert.RepositoryComplies(_rule);
 
     [Fact]
     public void Service_resolution_in_a_module_is_reported()

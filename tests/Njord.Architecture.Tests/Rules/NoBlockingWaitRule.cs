@@ -6,10 +6,12 @@ namespace Njord.Architecture.Tests.Rules;
 /// <summary>Never block on a task: no <c>.Wait()</c>, <c>Task.WaitAll</c> or <c>.GetAwaiter().GetResult()</c>.</summary>
 internal sealed class NoBlockingWaitRule : ISourceRule
 {
-    public bool AppliesTo(SourceFile file) => true;
+    public bool AppliesTo(SourceFile file)
+        => true;
 
-    public IEnumerable<string> Check(SourceFile file) =>
-        file.Root.DescendantNodes()
+    public IEnumerable<string> Check(SourceFile file)
+
+        => file.Root.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
             .Where(IsBlocking)
             .Select(invocation => $"{file.RelativePath}: blocking call {invocation}");

@@ -9,7 +9,8 @@ public sealed class NoSystemClockRuleTests
     private readonly NoSystemClockRule _rule = new();
 
     [Fact]
-    public void Core_and_business_code_never_reads_the_system_clock() => SourceRuleAssert.RepositoryComplies(_rule);
+    public void Core_and_business_code_never_reads_the_system_clock()
+        => SourceRuleAssert.RepositoryComplies(_rule);
 
     [Fact]
     public void System_clock_in_business_code_is_reported()
