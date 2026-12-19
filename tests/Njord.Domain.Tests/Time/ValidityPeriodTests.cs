@@ -50,4 +50,16 @@ public sealed class ValidityPeriodTests
     {
         Assert.Equal("[1970-01-01T00:00:00.000001000Z, open)", ValidityPeriod.Since(_start).ToString());
     }
+
+    [Fact]
+    public void Periods_overlap_when_they_share_an_instant()
+    {
+        var period = new ValidityPeriod(_start, _end);
+
+        Assert.True(period.Overlaps(new ValidityPeriod(new Timestamp(1_999), new Timestamp(3_000))));
+        Assert.True(period.Overlaps(ValidityPeriod.Since(new Timestamp(500))));
+        Assert.False(period.Overlaps(ValidityPeriod.Since(_end)));
+        Assert.False(period.Overlaps(new ValidityPeriod(new Timestamp(500), _start)));
+        Assert.True(ValidityPeriod.Since(_end).Overlaps(ValidityPeriod.Since(_start)));
+    }
 }
