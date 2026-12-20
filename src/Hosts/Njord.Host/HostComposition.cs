@@ -21,12 +21,19 @@ public static class HostComposition
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
         builder.Services.Configure<BusOptions>(builder.Configuration.GetSection(BusOptions.Section));
         builder.Services.AddSingleton<IClock, SystemClock>();
+        builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(Catalogs);
-        builder.Services.AddSingleton(services => new SocketBusRouter(
-            SocketPathOf(services.GetRequiredService<IOptions<BusOptions>>().Value),
-            services.GetRequiredService<BusCatalogSet>(),
-            services.GetRequiredService<IClock>(),
-            services.GetRequiredService<ILogger<SocketBusRouter>>()));
+        builder.Services.AddSingleton(services =>
+        {
+            var options = services.GetRequiredService<IOptions<BusOptions>>().Value;
+            return new SocketBusRouter(
+                SocketPathOf(options),
+                services.GetRequiredService<BusCatalogSet>(),
+                options.ToLiveness(),
+                services.GetRequiredService<IClock>(),
+                services.GetRequiredService<TimeProvider>(),
+                services.GetRequiredService<ILogger<SocketBusRouter>>());
+        });
         builder.Services.AddSingleton<IBusConnector>(services => services.GetRequiredService<SocketBusRouter>().LocalConnector);
         builder.Services.AddHostedService<BusRouterService>();
         return builder;

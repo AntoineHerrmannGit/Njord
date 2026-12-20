@@ -31,8 +31,9 @@ public sealed class TransportCodecTests
             TransportMessage.Unsubscribe(3),
             TransportMessage.Flush(9),
             TransportMessage.Flushed(9),
-            TransportMessage.Hello(TransportCodec.ProtocolVersion, new BusCatalogSet([new BusCatalogIdentity("Njord.Contracts", 0x8A53UL)])),
-            TransportMessage.Welcome(),
+            TransportMessage.Hello(TransportCodec.ProtocolVersion, TimeSpan.FromMinutes(1), new BusCatalogSet([new BusCatalogIdentity("Njord.Contracts", 0x8A53UL)])),
+            TransportMessage.Welcome(TimeSpan.FromMinutes(30)),
+            TransportMessage.Heartbeat(),
             TransportMessage.Rejected("The contracts differ."),
         ];
 
@@ -50,6 +51,7 @@ public sealed class TransportCodecTests
             Assert.Equal(message.FlushId, read.FlushId);
             Assert.Equal(message.Route, read.Route);
             Assert.Equal(message.ProtocolVersion, read.ProtocolVersion);
+            Assert.Equal(message.DeadAfter, read.DeadAfter);
             Assert.Equal(message.Catalogs?.ToString(), read.Catalogs?.ToString());
             Assert.Equal(message.Reason, read.Reason);
             AssertSameFrame(message.Frame, read.Frame);
@@ -163,5 +165,36 @@ public sealed class TransportCodecTests
         Assert.NotNull(actual);
         Assert.Equal(expected.Envelope, actual.Envelope);
         Assert.Equal(expected.Payload.ToArray(), actual.Payload.ToArray());
+    }
+
+    [Fact]
+    public void Hello_of_another_protocol_version_keeps_only_its_version()
+    {
+        // Given a hello in a future version, whose layout may differ after the version
+        var hello = TransportMessage.Hello((ushort)(TransportCodec.ProtocolVersion + 1), TimeSpan.FromMinutes(1), new BusCatalogSet([]));
+        var bytes = new byte[TransportCodec.GetSize(hello)];
+        TransportCodec.Write(bytes, hello);
+        var buffer = new ReadOnlySequence<byte>(bytes);
+
+        // When
+        Assert.True(TransportCodec.TryRead(ref buffer, out var read));
+
+        // Then the router can still say why it refuses it
+        Assert.Equal(TransportOpcode.Hello, read.Opcode);
+        Assert.Equal(TransportCodec.ProtocolVersion + 1, read.ProtocolVersion);
+        Assert.Null(read.Catalogs);
+    }
+
+    [Fact]
+    public void Welcome_asking_to_be_dead_after_no_silence_is_corrupted()
+    {
+        // Given
+        var welcome = TransportMessage.Welcome(TimeSpan.Zero);
+        var bytes = new byte[TransportCodec.GetSize(welcome)];
+        TransportCodec.Write(bytes, welcome);
+        var buffer = new ReadOnlySequence<byte>(bytes);
+
+        // Then
+        Assert.Throws<InvalidDataException>(() => TransportCodec.TryRead(ref buffer, out _));
     }
 }

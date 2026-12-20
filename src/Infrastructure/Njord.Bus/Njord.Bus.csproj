@@ -6,6 +6,11 @@
     <RootNamespace>Njord.Bus</RootNamespace>
   </PropertyGroup>
 
+  <!-- Internal by default (docs/03-bonnes-pratiques.md §2): its tests reach the internal pieces of the transport. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Njord.Bus.Tests" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
     <ProjectReference Include="..\..\Core\Njord.Serialization\Njord.Serialization.csproj" />

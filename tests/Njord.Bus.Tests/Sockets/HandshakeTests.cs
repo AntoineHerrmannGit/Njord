@@ -1,5 +1,3 @@
-using System.Buffers;
-using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Njord.Bus.Delivery;
 using Njord.Bus.Frames;
@@ -96,30 +94,30 @@ public sealed class HandshakeTests : IAsyncLifetime
     public async Task Process_speaking_another_protocol_version_is_refused()
     {
         // Given a raw connection
-        using var socket = await ConnectRawAsync();
+        using var peer = await RawBusPeer.ConnectAsync(_bus.SocketPath);
 
         // When it says hello in a future version of the protocol
-        await SendAsync(socket, TransportMessage.Hello(TransportCodec.ProtocolVersion + 1, _bus.Catalogs));
+        await peer.SendAsync(TransportMessage.Hello(TransportCodec.ProtocolVersion + 1, BusLiveness.Default.DeadAfter, _bus.Catalogs));
 
         // Then the router refuses it, naming both versions, and closes the connection
-        var answer = await ReceiveAsync(socket);
+        var answer = await peer.ReceiveAsync();
         Assert.Equal(TransportOpcode.Rejected, answer!.Value.Opcode);
         Assert.Contains($"version {TransportCodec.ProtocolVersion + 1}", answer.Value.Reason, StringComparison.Ordinal);
-        Assert.Null(await ReceiveAsync(socket));
+        Assert.Null(await peer.ReceiveAsync());
     }
 
     [Fact]
     public async Task Process_that_publishes_before_saying_hello_is_disconnected()
     {
         // Given a raw connection
-        using var socket = await ConnectRawAsync();
+        using var peer = await RawBusPeer.ConnectAsync(_bus.SocketPath);
 
         // When it publishes without hello
         var frame = new BusFrame(BusEnvelope.Event(PriceChanged.MessageType, new BusTopic("md.quote.1842"), 1, _bus.Clock.Now), new byte[4]);
-        await SendAsync(socket, TransportMessage.Publish(frame));
+        await peer.SendAsync(TransportMessage.Publish(frame));
 
         // Then the router closes the connection without answering
-        Assert.Null(await ReceiveAsync(socket));
+        Assert.Null(await peer.ReceiveAsync());
     }
 
     #endregion
@@ -148,55 +146,7 @@ public sealed class HandshakeTests : IAsyncLifetime
 
     private Task<BusClient> ConnectAsync(BusCatalogSet catalogs)
     {
-        var connector = new SocketBusConnector(_bus.SocketPath, catalogs, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_bus.SocketPath, catalogs, BusLiveness.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
         return BusClient.ConnectAsync(connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
-    }
-
-    private async Task<Socket> ConnectRawAsync()
-    {
-        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        await socket.ConnectAsync(new UnixDomainSocketEndPoint(_bus.SocketPath), TestContext.Current.CancellationToken);
-        return socket;
-    }
-
-    private static async Task SendAsync(Socket socket, TransportMessage message)
-    {
-        var bytes = new byte[TransportCodec.GetSize(message)];
-        TransportCodec.Write(bytes, message);
-        await socket.SendAsync(bytes, TestContext.Current.CancellationToken);
-    }
-
-    /// <summary>The next message from the router; null once it closed the connection.</summary>
-    private static async Task<TransportMessage?> ReceiveAsync(Socket socket)
-    {
-        using var safety = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        safety.CancelAfter(TimeSpan.FromSeconds(10));
-        var received = new List<byte>();
-        var chunk = new byte[4096];
-        while (true)
-        {
-            var buffer = new ReadOnlySequence<byte>(received.ToArray());
-            if (TransportCodec.TryRead(ref buffer, out var message))
-            {
-                return message;
-            }
-
-            int count;
-            try
-            {
-                count = await socket.ReceiveAsync(chunk, safety.Token);
-            }
-            catch (SocketException)
-            {
-                return null;
-            }
-
-            if (count == 0)
-            {
-                return null;
-            }
-
-            received.AddRange(chunk.AsSpan(0, count));
-        }
     }
 }

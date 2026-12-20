@@ -70,7 +70,7 @@ public sealed class HostStartupTests : IAsyncDisposable
 
     private async Task<BusClient> JoinAsync(BusCatalogSet catalogs)
     {
-        var connector = new SocketBusConnector(_socketPath, catalogs, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, catalogs, BusLiveness.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
         return await BusClient.ConnectAsync(connector, new ReplayClock(new Timestamp(1)), TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
     }
 }
