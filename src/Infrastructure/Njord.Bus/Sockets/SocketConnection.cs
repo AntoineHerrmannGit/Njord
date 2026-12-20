@@ -1,44 +1,81 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Microsoft.Extensions.Logging;
+using System.Net.Sockets;
 using Njord.Bus.Frames;
 using Njord.Bus.Routing;
 
 namespace Njord.Bus.Sockets;
 
 /// <summary>
-/// The connection of one client to the socket router. Sending only queues: the link writes in the background, in
-/// order. Frames delivered by the router reach the client's subscriptions in the order received.
+/// One socket connection of a client to the router, from the handshake until it is lost or closed. Sending only
+/// queues: the link writes in the background, in order. Frames delivered by the router reach the client's
+/// subscriptions in the order received. The loss of a welcomed connection is reported, for reconnection.
 /// </summary>
-internal sealed class SocketConnection : IBusConnection, ITransportMessageHandler
+internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposable
 {
     private readonly SocketLink _link;
     private readonly IFrameReceiver _receiver;
     private readonly string _socketPath;
-    private readonly ILogger _logger;
+    private readonly Action<SocketConnection, Exception?> _onLost;
     private readonly ConcurrentDictionary<long, TaskCompletionSource> _pendingFlushes = new();
     private readonly TaskCompletionSource<TimeSpan> _welcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _lastFlushId;
     private volatile bool _isClosed;
     private volatile bool _isDisposing;
 
-    public SocketConnection(SocketLink link, IFrameReceiver receiver, string socketPath, ILogger logger)
+    private SocketConnection(SocketLink link, IFrameReceiver receiver, string socketPath, Action<SocketConnection, Exception?> onLost)
     {
         _link = link;
         _receiver = receiver;
         _socketPath = socketPath;
-        _logger = logger;
+        _onLost = onLost;
     }
 
-    public void Start()
-        => _link.Start(this);
+    /// <summary>True once the socket is closed, from either end.</summary>
+    public bool IsClosed
+        => _isClosed;
+
+    #region Handshake
 
     /// <summary>
-    /// Says hello with the contracts of the process and waits for the router to welcome it, then watches the
-    /// liveness of the router.
+    /// Opens a connection to the router on <paramref name="socketPath"/>: connects, says hello with the contracts of
+    /// the process, waits for the welcome, then watches the liveness of the router.
     /// </summary>
-    /// <exception cref="BusHandshakeException">The router refused the process, or did not answer.</exception>
-    public async Task GreetAsync(BusCatalogSet catalogs, BusLiveness liveness, TimeProvider timeProvider, CancellationToken cancellationToken)
+    /// <exception cref="SocketException">No router listens on the socket.</exception>
+    /// <exception cref="TimeoutException">The router did not answer the handshake in time.</exception>
+    /// <exception cref="BusHandshakeException">The router refused the process.</exception>
+    /// <exception cref="BusDisconnectedException">The router closed the connection during the handshake.</exception>
+    public static async Task<SocketConnection> OpenAsync(
+        string socketPath, BusCatalogSet catalogs, BusLiveness liveness, TimeProvider timeProvider, IFrameReceiver receiver,
+        Action<SocketConnection, Exception?> onLost, CancellationToken cancellationToken)
+    {
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        try
+        {
+            await socket.ConnectAsync(new UnixDomainSocketEndPoint(socketPath), cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+
+        var connection = new SocketConnection(new SocketLink(socket, timeProvider), receiver, socketPath, onLost);
+        connection._link.Start(connection);
+        try
+        {
+            await connection.GreetAsync(catalogs, liveness, timeProvider, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+
+        return connection;
+    }
+
+    private async Task GreetAsync(BusCatalogSet catalogs, BusLiveness liveness, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
         Enqueue(TransportMessage.Hello(TransportCodec.ProtocolVersion, liveness.DeadAfterFor(Debugger.IsAttached), catalogs));
         TimeSpan routerDeadAfter;
@@ -48,13 +85,17 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
         }
         catch (TimeoutException exception)
         {
-            throw new BusHandshakeException($"The socket '{_socketPath}' did not answer the bus handshake within {liveness.HandshakeTimeout}.", exception);
+            throw new TimeoutException($"The socket '{_socketPath}' did not answer the bus handshake within {liveness.HandshakeTimeout}.", exception);
         }
 
         _link.WatchPeer(liveness.HeartbeatInterval, routerDeadAfter);
     }
 
-    /// <exception cref="IOException">The connection to the router is lost.</exception>
+    #endregion
+
+    #region Sending
+
+    /// <exception cref="BusDisconnectedException">The connection to the router is lost.</exception>
     public ValueTask SendAsync(BusFrame frame, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -63,7 +104,7 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
         return ValueTask.CompletedTask;
     }
 
-    /// <exception cref="IOException">The connection to the router is lost.</exception>
+    /// <exception cref="BusDisconnectedException">The connection to the router is lost.</exception>
     public void Subscribe(SubscriptionRoute route)
     {
         ArgumentNullException.ThrowIfNull(route);
@@ -74,7 +115,7 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
     public void Unsubscribe(long subscriptionId)
         => _link.TryEnqueue(TransportMessage.Unsubscribe(subscriptionId));
 
-    /// <exception cref="IOException">The connection to the router is lost.</exception>
+    /// <exception cref="BusDisconnectedException">The connection to the router is lost.</exception>
     public async ValueTask FlushAsync(CancellationToken cancellationToken)
     {
         var flushId = Interlocked.Increment(ref _lastFlushId);
@@ -95,6 +136,18 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
             _pendingFlushes.TryRemove(flushId, out _);
         }
     }
+
+    private void Enqueue(TransportMessage message)
+    {
+        if (!_link.TryEnqueue(message))
+        {
+            throw Lost();
+        }
+    }
+
+    #endregion
+
+    #region Receiving
 
     public void Handle(TransportMessage message)
     {
@@ -125,18 +178,19 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
     {
         _isClosed = true;
         _welcome.TrySetException(Lost());
-
-        // A refused or unanswered handshake is reported by GreetAsync: only the loss of a welcoming router is logged.
-        if (!_isDisposing && _welcome.Task.IsCompletedSuccessfully)
-        {
-            SocketBusLog.RouterLost(_logger, _socketPath, failure);
-        }
-
         foreach (var flushed in _pendingFlushes.Values)
         {
             flushed.TrySetException(Lost());
         }
+
+        // A refused or unanswered handshake is reported by OpenAsync: only the loss of a welcoming router is.
+        if (!_isDisposing && _welcome.Task.IsCompletedSuccessfully)
+        {
+            _onLost(this, failure);
+        }
     }
+
+    #endregion
 
     public ValueTask DisposeAsync()
     {
@@ -144,14 +198,6 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
         return _link.DisposeAsync();
     }
 
-    private void Enqueue(TransportMessage message)
-    {
-        if (!_link.TryEnqueue(message))
-        {
-            throw Lost();
-        }
-    }
-
-    private IOException Lost()
-        => new($"The connection to the bus router on '{_socketPath}' is closed.");
+    private BusDisconnectedException Lost()
+        => new($"The connection to the bus router on '{_socketPath}' is lost.");
 }

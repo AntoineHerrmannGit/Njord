@@ -137,7 +137,7 @@ public sealed class ProcessCommunicationTests : IAsyncLifetime
 
     private async Task<BusClient> StartProcessAsync()
     {
-        var connector = new SocketBusConnector(_socketPath, _catalogs, BusLiveness.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, _catalogs, BusLiveness.Default, BusReconnection.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
         var process = await BusClient.ConnectAsync(connector, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _processes.Add(process);
         return process;

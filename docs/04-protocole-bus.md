@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 5 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main et heartbeats. La suite de la fiabilité suivra. |
+| **Statut** | Version 6 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats et reconnexion automatique. La suite de la fiabilité suivra. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -201,7 +201,7 @@ Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
 
 - Chaque connexion a une **file d'envoi** et deux boucles : la lecture découpe les messages avec `System.IO.Pipelines` ; l'écriture vide la file puis ne vide le tampon du socket que lorsque la file est vide. Sous charge, des centaines de messages partent en un seul appel système ; au calme, chaque message part aussitôt.
 - Envoyer ne bloque jamais : un client lent ne ralentit ni le routeur ni les autres clients. La file d'envoi est **non bornée pour le moment** ; une borne sera ajoutée avec la fiabilité.
-- Si le routeur s'arrête, ou se fige (§9.6), le client le journalise et tout envoi échoue par une `IOException` explicite ; la reconnexion viendra avec la fiabilité.
+- Si le routeur s'arrête, ou se fige (§9.6), le client le journalise et se reconnecte seul (§9.7) ; entre-temps, tout envoi échoue par une `BusDisconnectedException` explicite.
 
 ### 9.4 Arrêt propre d'un client
 
@@ -239,11 +239,23 @@ Un processus figé (interblocage, boucle sans fin, machine saturée) garde son s
 - Tout ce qui arrive compte comme signe de vie, pas seulement les heartbeats, qui sont consommés par le lien sans atteindre la session.
 - Un bout resté silencieux plus longtemps que son délai est déclaré mort à la vérification suivante, donc entre `DeadAfter` et `DeadAfter + HeartbeatInterval` : la connexion est fermée par une `TimeoutException`. Côté routeur, ses abonnements sont retirés et ses commandes vont aux autres gestionnaires ; côté client, tout envoi échoue par une `IOException`.
 - Un processus dont la propre vérification arrive très en retard (plus de deux intervalles) a été figé lui-même (point d'arrêt, veille, longue pause) : ce que l'autre bout a envoyé attend peut-être, non lu, dans le socket. Il recommence alors à compter le silence au lieu de couper la connexion.
-- Limite : le délai est annoncé à la connexion. Un débogueur attaché ensuite n'est pris en compte qu'à la connexion suivante (reconnexion, étape 5b).
+- Limite : le délai est annoncé à la connexion. Un débogueur attaché ensuite n'est pris en compte qu'à la connexion suivante (§9.7).
 - Le Host règle ces délais dans la section `Njord:Bus` de sa configuration ; des délais incohérents (mort avant deux heartbeats, par exemple) l'empêchent de démarrer.
+
+### 9.7 Reconnexion automatique
+
+Le Host peut redémarrer (plantage, mise à jour, fermeture par l'utilisateur) pendant que l'UI et les autres processus tournent. La connexion d'un client (`SocketBusConnector`) survit donc à la perte de son socket, sans que `BusClient` ni les services le voient :
+
+- **Abonnements conservés** : la connexion garde les abonnements déclarés, y compris la boîte de réception des réponses. À la reconnexion, elle refait la poignée de main puis les redéclare tels qu'ils sont à ce moment : un abonnement pris pendant la coupure est déclaré, un abonnement abandonné ne l'est plus.
+- **Envoi hors connexion** : `PublishAsync`, `SendAsync`, `RequestAsync` et `FlushAsync` échouent aussitôt par une `BusDisconnectedException` (dérivée d'`IOException`). Rien n'est gardé en mémoire : l'appelant sait que rien n'est parti et décide. Le rattrapage des messages manqués (5d) et le renvoi des commandes (5e) viendront ensuite. Une commande ou une requête déjà partie attend sa réponse jusqu'à son propre délai : la boîte de réception étant redéclarée, une réponse envoyée après la reconnexion arrive.
+- **Rythme** (`BusReconnection`) : une première tentative aussitôt, puis des attentes de 100 ms, 200 ms, 400 ms… jusqu'à 5 s, sans fin. Chaque attente varie de ±20 %, pour que les processus ne frappent pas tous ensemble au redémarrage du Host.
+- **Host pas encore démarré** : la première connexion (`ConnectAsync`) attend au même rythme, jusqu'à ce que le Host réponde ou que l'appelant annule ; un journal signale l'attente.
+- **Refus** : si le Host, redémarré avec d'autres contrats, refuse la reconnexion, le client cesse de retenter, passe à l'état `Refused` et le journalise en critique. Seul un redémarrage du processus dans la bonne version peut rejoindre le bus. Les envois échouent alors en donnant la raison du refus.
+- **État** : `IMessageBus.ConnectionState` (`Connected`, `Reconnecting`, `Refused`, `Closed`) et l'événement `ConnectionStateChanged`, par exemple pour afficher « En attente du Host » dans l'UI. Une connexion en mémoire est toujours `Connected` jusqu'à sa fermeture.
+- La poignée de main étant refaite à chaque reconnexion, le délai de vivacité annoncé (§9.6) tient compte d'un débogueur attaché entre-temps.
 
 ---
 
 ## 10. À venir
 
-- **Fiabilité** : reconnexion, borne des files d'envoi, tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.
+- **Fiabilité** : borne des files d'envoi, tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.

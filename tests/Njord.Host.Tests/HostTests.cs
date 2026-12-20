@@ -41,7 +41,7 @@ public sealed class HostTests : IAsyncDisposable
 
         // Then the socket is gone and the process learns it
         Assert.False(File.Exists(_socketPath));
-        await Assert.ThrowsAsync<IOException>(() => process.FlushAsync(TestContext.Current.CancellationToken).AsTask());
+        await Assert.ThrowsAsync<BusDisconnectedException>(() => process.FlushAsync(TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]
@@ -175,7 +175,8 @@ public sealed class HostTests : IAsyncDisposable
 
     private async Task<BusClient> ConnectAsync(BusCatalogSet catalogs)
     {
-        var connector = new SocketBusConnector(_socketPath, catalogs, BusLiveness.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
-        return await BusClient.ConnectAsync(connector, new ReplayClock(new Timestamp(1)), TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
+        var connector = new SocketBusConnector(_socketPath, catalogs, BusLiveness.Default, BusReconnection.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
+        return await BusClient.ConnectAsync(connector, new ReplayClock(new Timestamp(1)), TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 }

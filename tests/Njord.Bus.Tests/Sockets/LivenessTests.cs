@@ -141,7 +141,7 @@ public sealed class LivenessTests : IAsyncLifetime
         listener.Bind(new UnixDomainSocketEndPoint(socketPath));
         listener.Listen();
         var frozenRouter = AnswerHelloThenFreezeAsync(listener);
-        var connector = new SocketBusConnector(socketPath, _bus.Catalogs, BusLiveness.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(socketPath, _bus.Catalogs, BusLiveness.Default, BusReconnection.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
         await using var process = await BusClient.ConnectAsync(
             connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         using var router = await frozenRouter;
@@ -150,7 +150,7 @@ public sealed class LivenessTests : IAsyncLifetime
         _bus.Time.Advance(TimeSpan.FromSeconds(65));
 
         // Then the process knows its connection is lost
-        await Assert.ThrowsAsync<IOException>(() => process.FlushAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(_patience, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<BusDisconnectedException>(() => process.FlushAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(_patience, TestContext.Current.CancellationToken));
         File.Delete(socketPath);
     }
 

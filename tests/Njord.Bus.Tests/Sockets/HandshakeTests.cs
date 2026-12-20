@@ -146,7 +146,9 @@ public sealed class HandshakeTests : IAsyncLifetime
 
     private Task<BusClient> ConnectAsync(BusCatalogSet catalogs)
     {
-        var connector = new SocketBusConnector(_bus.SocketPath, catalogs, BusLiveness.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
-        return BusClient.ConnectAsync(connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
+        var connector = new SocketBusConnector(_bus.SocketPath, catalogs, BusLiveness.Default, BusReconnection.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
+        // Bounded: a refusal must end the connection, never turn into endless retries.
+        return BusClient.ConnectAsync(connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 }

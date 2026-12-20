@@ -35,7 +35,7 @@ internal sealed class SocketBusFixture : IAsyncDisposable
 
     public async Task<BusClient> ConnectAsync()
     {
-        var connector = new SocketBusConnector(SocketPath, Catalogs, BusLiveness.Default, Time, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(SocketPath, Catalogs, BusLiveness.Default, BusReconnection.Default, Time, NullLogger<SocketBusConnector>.Instance);
         var client = await BusClient.ConnectAsync(connector, Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _clients.Add(client);
         return client;
