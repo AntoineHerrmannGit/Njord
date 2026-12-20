@@ -1,0 +1,35 @@
+namespace Njord.Serialization.Tests.Samples;
+
+/// <summary>A message with a member of every kind the generator supports.</summary>
+[BusMessage(1)]
+public sealed partial record EveryShape(
+    bool Flag,
+    byte Octet,
+    sbyte SignedByte,
+    short Small,
+    ushort UnsignedSmall,
+    char Character,
+    int Count,
+    uint UnsignedCount,
+    float Ratio,
+    long Big,
+    ulong UnsignedBig,
+    double Weight,
+    decimal Amount,
+    Guid Identifier,
+    Int128 Wide,
+    UInt128 UnsignedWide,
+    DateOnly Date,
+    TimeOnly Time,
+    TimeSpan Duration,
+    string Name,
+    string? Comment,
+    Side Side,
+    int? Optional,
+    Leg? MaybeLeg,
+    IReadOnlyList<Leg> Legs,
+    long[] Numbers,
+    IReadOnlyList<IReadOnlyList<string?>> Table,
+    Point Position,
+    Ticker Ticker,
+    Heartbeat Inner);

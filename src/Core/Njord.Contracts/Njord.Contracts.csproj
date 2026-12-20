@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Application contracts: the messages exchanged on the bus (docs/02-architecture.md §3 and §6.3).
+       Their serializers are generated at build time by Njord.Serialization.Generators. -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Contracts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\Njord.Serialization\Njord.Serialization.csproj" />
+    <ProjectReference Include="..\..\Build\Njord.Serialization.Generators\Njord.Serialization.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+</Project>

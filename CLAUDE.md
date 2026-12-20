@@ -7,6 +7,7 @@ Pre-trade trading desk desktop application in C# (.NET 10, Avalonia, Windows + L
 - `docs/01-cadrage-business.md` — requirements, with IDs (`DATA-04`, `NF-01`…) and milestones (J1 = research & backtest MVP).
 - `docs/02-architecture.md` — processes, layers, modules, ADRs. `docs/diagrams/` — Graphviz DOT diagrams.
 - `docs/03-bonnes-pratiques.md` — coding rules. **Read it before writing code.**
+- `docs/04-protocole-bus.md` — binary format of the bus messages (serializer, generator rules, type identifiers).
 
 ## Rules that matter most
 

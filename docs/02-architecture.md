@@ -83,13 +83,13 @@ Bus **développé en interne** (`ADR-002`), sans dépendance externe.
 
 | Aspect | Décision |
 |---|---|
-| Transport | Local uniquement : *named pipes* sous Windows, *sockets Unix* sous Linux, derrière une abstraction `ITransport`. Un transport TCP pourra être ajouté plus tard sans changer le reste. |
+| Transport | Local uniquement : **sockets Unix sur les deux systèmes** (Windows 10 1803 et plus, Linux), une seule implémentation derrière une abstraction `ITransport`. Trames préfixées par leur longueur, lues avec `System.IO.Pipelines`. Un transport TCP pourra être ajouté plus tard sans changer le reste. |
 | Topologie | Le Host porte le **routeur** du bus : chaque processus s'y connecte. Live dispose aussi d'un canal direct avec l'UI pour rester pilotable si le Host tombe (commandes critiques : kill switch, arrêt de stratégie). |
 | Patterns | *Publish/subscribe* par sujet (topics hiérarchiques, ex. `md.bar.{instrumentId}`, `live.order.{strategyId}`), *request/response* avec corrélation et timeout, *commandes* avec accusé de réception. |
-| Sérialisation | **Binaire maison**, sans réflexion, générée ou écrite à la main par message. Chaque message porte un identifiant de type et une version de schéma. Le format est documenté, pour que le client Python puisse l'implémenter. |
-| Contrats | Tous les messages sont déclarés dans un projet `Njord.Contracts`, partagé par tous les processus. |
+| Sérialisation | **Binaire maison**, sans réflexion, en deux parties. Une **enveloppe** binaire (type de message, nature, sujet, numéro de séquence, corrélation, horodatage), seule lue par le routeur : le bus ne connaît aucun message et ne transporte que des octets opaques accompagnés d'un identifiant de type. Un **contenu** sérialisé par `Njord.Serialization`, sérialiseur **générique** qui ne connaît aucun message : un générateur Roslyn maison (`Njord.Serialization.Generators`) écrit à la compilation le sérialiseur de chaque type marqué `[BusMessage]`, en décomposant **récursivement** ses membres (primitifs, chaînes, énumérations, nullables, listes, autres messages, et tout type reconstruit par un constructeur public dont les paramètres correspondent à ses propriétés). Les types qui ne se décomposent pas passent par un convertisseur enregistré (`IBusConverter<T>`). Aucun code manuel par message, aucune allocation pour un message de taille fixe, erreurs de contrat signalées à la compilation. Conçu pour un trafic élevé dès J1. Le bus ne persiste rien : pas de version de schéma par message ; tous les processus d'une installation partagent les mêmes contrats, vérifiés à la connexion par l'empreinte du catalogue généré. Format détaillé : [04-protocole-bus.md](04-protocole-bus.md). |
+| Contrats | Tous les messages sont déclarés dans un projet `Njord.Contracts`, partagé par tous les processus ; leurs identifiants de type sont regroupés dans `BusMessageTypeIds`. |
 | Contre-pression | Les flux d'affichage sont **conflatés** : seule la dernière valeur par clé est conservée si le consommateur est lent. L'UI ne peut donc jamais ralentir un producteur. Les commandes et événements métier ne sont jamais conflatés. |
-| Fiabilité | Reconnexion automatique, heartbeats, détection de processus mort. Après une reconnexion, l'abonné demande un *snapshot* puis reçoit les mises à jour. |
+| Fiabilité | Reconnexion automatique, heartbeats, détection de processus mort. **Aucune persistance sur disque** : la source de vérité reste le journal d'événements du service propriétaire. Le routeur garde en mémoire, par sujet, un **tampon de rejeu** limité (nombre de messages ou durée) ; chaque message porte un numéro de séquence par sujet. Un abonné qui revient reçoit les messages manquants s'ils sont encore dans le tampon, sinon il demande un *snapshot* au service propriétaire puis reprend le flux. Les commandes sont renvoyées jusqu'à leur accusé de réception, avec une clé d'idempotence. Ordre garanti par producteur et par sujet. |
 
 ---
 
@@ -200,10 +200,11 @@ Objectif : **aucune dépendance croisée entre le métier et la technique**. Le 
 |---|---|---|
 | **Noyau** | `Njord.Domain` | rien |
 | **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Risk`, `Monitoring`, `Security` | Noyau, autres modules métier (ports uniquement) |
-| **Contrats d'application** | `Njord.Contracts`, `Njord.Plugins.Abstractions` | Noyau |
+| **Contrats d'application** | `Njord.Serialization`, `Njord.Contracts`, `Njord.Plugins.Abstractions` | Noyau, autres contrats d'application |
 | **Technique** | `Njord.Bus`, `Njord.Storage`, `Njord.Platform`, `Njord.Scripting`, `Njord.Connector.*` | Noyau, contrats, ports du métier, autres projets techniques |
 | **Présentation** | `Njord.Ui.Core`, `Njord.Ui.Controls`, `Njord.Plugin.*` | Noyau, contrats, technique, bibliothèques métier pures (`Analytics`) |
 | **Hosts** | `Njord.App`, `Njord.Host`, `Njord.Live`, `Njord.Worker` | tout, pour composer ; jamais référencés |
+| **Outils de build** (`src/Build`) | `Njord.Serialization.Generators` | rien ; référencés uniquement comme analyseurs (exécutés à la compilation, jamais livrés) |
 
 Références entre modules métier (graphe acyclique) :
 
@@ -407,6 +408,8 @@ Toute nouvelle dépendance doit être ajoutée à cette liste, avec sa justifica
 | Bibliothèque Parquet (si retenue) | Format du store de market data | Adaptateur de stockage | Format lisible standard |
 | SDK des fournisseurs | Connecteurs data et brokers | Plugin du connecteur uniquement | Toléré, confiné à son `AssemblyLoadContext` |
 | xUnit v3 (Microsoft Testing Platform), BenchmarkDotNet | Tests et benchmarks | Projets de test uniquement | Jamais livrés |
+| System.IO.Pipelines | Lecture et écriture des trames du bus | `Njord.Bus` uniquement | Bibliothèque Microsoft de référence pour les flux d'octets, sans copie ni allocation par trame |
+| Microsoft.CodeAnalysis.CSharp (Roslyn), version au plus celle du compilateur du SDK | Générateur des sérialiseurs du bus | `Njord.Serialization.Generators` uniquement (version 4.14, compatible avec le compilateur du SDK), exécuté à la compilation | Jamais livré : seul le code généré est compilé dans les assemblies |
 
 ---
 
@@ -420,8 +423,11 @@ Njord/
 ├── src/
 │   ├── Core/
 │   │   ├── Njord.Domain/
+│   │   ├── Njord.Serialization/       sérialiseur binaire générique du bus, indépendant des messages
 │   │   ├── Njord.Contracts/
 │   │   └── Njord.Plugins.Abstractions/
+│   ├── Build/
+│   │   └── Njord.Serialization.Generators/   générateur Roslyn des sérialiseurs du bus
 │   ├── Modules/
 │   │   ├── Njord.Data/
 │   │   ├── Njord.Reference/
@@ -481,7 +487,7 @@ Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-prat
 | Id | Décision | Alternatives écartées |
 |---|---|---|
 | ADR-001 | Moteur et UI dans des processus séparés reliés par un message bus ; hot path dans un seul processus isolé. | Processus unique ; un processus par service. |
-| ADR-002 | Message bus **maison** : named pipes / sockets Unix, sérialisation binaire maison. | NATS, ZeroMQ, gRPC. |
+| ADR-002 | Message bus **maison** : sockets Unix, sérialisation binaire maison générée à la compilation, sans persistance. *Amendé le 20/12/2026 : sockets Unix sur les deux systèmes au lieu des named pipes sous Windows ; bus et sérialiseur génériques, indépendants des messages ; contenu sérialisé par un générateur Roslyn récursif ; pas de version de schéma par message, empreinte des contrats vérifiée à la connexion ; tampon de rejeu en mémoire au lieu de toute persistance.* | NATS, ZeroMQ, gRPC ; `System.Text.Json` (messages 3 à 5 fois plus gros, allocations) ; bus persistant (doublon du journal d'événements, coût de construction). |
 | ADR-003 | Hot path sur des anneaux **de type Disruptor**, implémentés en interne. | Boucle mono-thread ; `System.Threading.Channels`. |
 | ADR-004 | Interface **Avalonia**. | Uno Platform, web local, rendu maison. |
 | ADR-005 | Graphiques : bibliothèque existante derrière une abstraction pour le MVP, moteur maison ensuite. | Maison immédiat ; bibliothèque définitive. |

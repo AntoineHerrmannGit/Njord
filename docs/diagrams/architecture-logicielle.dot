@@ -58,8 +58,16 @@ digraph NjordArchitecture {
     label=<<b>Contrats d'application</b>>;
     style="rounded,filled"; fillcolor="#FFF3E0"; color="#FFB74D"; fontname="Segoe UI"; fontsize=12;
     node [fillcolor="#FFE0B2"];
+    serialization [label="Njord.Serialization"];
     contracts [label="Njord.Contracts"];
     pabs      [label="Njord.Plugins.Abstractions"];
+  }
+
+  subgraph cluster_build {
+    label=<<b>Outils de build</b> — exécutés à la compilation, jamais livrés>;
+    style="rounded,filled,dashed"; fillcolor="#FAFAFA"; color="#BDBDBD"; fontname="Segoe UI"; fontsize=12;
+    node [fillcolor="#EEEEEE"];
+    generators [label="Njord.Serialization.Generators"];
   }
 
   subgraph cluster_business {
@@ -112,7 +120,7 @@ digraph NjordArchitecture {
   // ================================================================== Technique → technique / contrats (turquoise clair)
   edge [color="#80CBC4", penwidth=1.1];
   bus     -> platform;
-  bus     -> contracts;
+  bus     -> serialization [label=" octets + type", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
   storage -> platform;
   conn    -> pabs;
 
@@ -132,6 +140,8 @@ digraph NjordArchitecture {
   // ================================================================== Contrats et couches → noyau (ambre, résumées)
   edge [color="#FFA000", penwidth=1.6];
   contracts -> domain;
+  contracts -> serialization [color="#FFB74D", penwidth=1.1];
+  contracts -> generators [style=dashed, color="#9E9E9E", penwidth=1, label=" analyseur", fontname="Segoe UI", fontsize=9, fontcolor="#757575"];
   pabs      -> domain;
   execution -> domain [ltail=cluster_business, label=" tous les modules", fontname="Segoe UI", fontsize=9, fontcolor="#FF8F00"];
 

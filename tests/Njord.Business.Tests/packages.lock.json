@@ -129,6 +129,13 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "njord.contracts": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Serialization": "[1.0.0, )"
+        }
+      },
       "njord.domain": {
         "type": "Project"
       },
@@ -137,6 +144,9 @@
         "dependencies": {
           "Njord.Domain": "[1.0.0, )"
         }
+      },
+      "njord.serialization": {
+        "type": "Project"
       }
     }
   }

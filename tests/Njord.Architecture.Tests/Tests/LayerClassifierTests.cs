@@ -11,6 +11,7 @@ public sealed class LayerClassifierTests
     [InlineData("src/Infrastructure/Njord.Bus/Njord.Bus.csproj", Layer.Technical, false)]
     [InlineData("src/Ui/Njord.Ui.Core/Njord.Ui.Core.csproj", Layer.Presentation, false)]
     [InlineData("src/Hosts/Njord.Live/Njord.Live.csproj", Layer.Host, false)]
+    [InlineData("src/Build/Njord.Contracts.Generators/Njord.Contracts.Generators.csproj", Layer.BuildTool, false)]
     [InlineData("src/Plugins/Njord.Plugin.Charting/Njord.Plugin.Charting.csproj", Layer.Presentation, true)]
     [InlineData(@"src\Plugins\Njord.Connector.Vendor\Njord.Connector.Vendor.csproj", Layer.Technical, true)]
     public void Project_layer_is_derived_from_its_folder(string path, Layer expectedLayer, bool expectedDynamic)

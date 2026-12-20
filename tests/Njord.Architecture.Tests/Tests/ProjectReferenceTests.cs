@@ -26,6 +26,43 @@ public sealed class ProjectReferenceTests
     }
 
     [Fact]
+    public void Solution_projects_use_only_build_tools_as_analyzers()
+    {
+        // Given
+        var projects = SolutionProjectCatalog.All.ToDictionary(project => project.Name, StringComparer.Ordinal);
+
+        // When
+        var violations = new List<string>();
+        foreach (var source in projects.Values)
+        {
+            foreach (var name in source.AnalyzerReferences)
+            {
+                var reason = LayerDependencyRules.FindAnalyzerViolation(source, projects[name]);
+                if (reason is not null)
+                {
+                    violations.Add($"{source.Name} -> {name}: {reason}");
+                }
+            }
+        }
+
+        // Then
+        ViolationAssert.None(violations);
+    }
+
+    [Fact]
+    public void Build_tool_referenced_as_an_assembly_is_rejected()
+    {
+        // Given
+        var contracts = Project("Njord.Contracts", Layer.ApplicationContracts);
+        var generators = Project("Njord.Contracts.Generators", Layer.BuildTool);
+
+        // When / Then
+        Assert.NotNull(LayerDependencyRules.FindViolation(contracts, generators));
+        Assert.Null(LayerDependencyRules.FindAnalyzerViolation(contracts, generators));
+        Assert.NotNull(LayerDependencyRules.FindAnalyzerViolation(contracts, Project("Njord.Domain", Layer.Core)));
+    }
+
+    [Fact]
     public void Core_business_and_contract_projects_reference_no_package()
     {
         // Given / When
@@ -89,5 +126,5 @@ public sealed class ProjectReferenceTests
 
     private static SolutionProject Project(string name, Layer layer, bool isLoadedDynamically = false)
 
-        => new(name, layer, isLoadedDynamically, [], []);
+        => new(name, layer, isLoadedDynamically, [], [], []);
 }

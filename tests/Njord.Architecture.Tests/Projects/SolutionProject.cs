@@ -4,11 +4,13 @@ namespace Njord.Architecture.Tests.Projects;
 /// <param name="Name">Project name, e.g. <c>Njord.Data</c>.</param>
 /// <param name="Layer">Layer the project belongs to, derived from its folder.</param>
 /// <param name="IsLoadedDynamically">True for plugins and connectors, which nothing may reference.</param>
-/// <param name="ProjectReferences">Names of the referenced projects.</param>
+/// <param name="ProjectReferences">Names of the projects referenced as assemblies.</param>
 /// <param name="PackageReferences">Names of the referenced NuGet packages.</param>
+/// <param name="AnalyzerReferences">Names of the projects referenced as analyzers or source generators, run at build time only.</param>
 internal sealed record SolutionProject(
     string Name,
     Layer Layer,
     bool IsLoadedDynamically,
     IReadOnlyList<string> ProjectReferences,
-    IReadOnlyList<string> PackageReferences);
+    IReadOnlyList<string> PackageReferences,
+    IReadOnlyList<string> AnalyzerReferences);
