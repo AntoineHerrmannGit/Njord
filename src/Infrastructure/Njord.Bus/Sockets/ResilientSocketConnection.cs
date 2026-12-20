@@ -15,8 +15,7 @@ internal sealed class ResilientSocketConnection : IBusConnection
 {
     private readonly string _socketPath;
     private readonly BusCatalogSet _catalogs;
-    private readonly BusLiveness _liveness;
-    private readonly BusReconnection _reconnection;
+    private readonly SocketBusSettings _settings;
     private readonly TimeProvider _timeProvider;
     private readonly IFrameReceiver _receiver;
     private readonly ILogger _logger;
@@ -30,13 +29,11 @@ internal sealed class ResilientSocketConnection : IBusConnection
     private int _isDisposed;
 
     public ResilientSocketConnection(
-        string socketPath, BusCatalogSet catalogs, BusLiveness liveness, BusReconnection reconnection, TimeProvider timeProvider,
-        IFrameReceiver receiver, ILogger logger)
+        string socketPath, BusCatalogSet catalogs, SocketBusSettings settings, TimeProvider timeProvider, IFrameReceiver receiver, ILogger logger)
     {
         _socketPath = socketPath;
         _catalogs = catalogs;
-        _liveness = liveness;
-        _reconnection = reconnection;
+        _settings = settings;
         _timeProvider = timeProvider;
         _receiver = receiver;
         _logger = logger;
@@ -76,7 +73,7 @@ internal sealed class ResilientSocketConnection : IBusConnection
             try
             {
                 var connection = await SocketConnection.OpenAsync(
-                    _socketPath, _catalogs, _liveness, _timeProvider, _receiver, OnLost, cancellationToken).ConfigureAwait(false);
+                    _socketPath, _catalogs, _settings, _timeProvider, _receiver, OnLost, cancellationToken).ConfigureAwait(false);
                 return (connection, failedAttempts + 1);
             }
             catch (Exception exception) when (exception is SocketException || exception is TimeoutException || exception is BusDisconnectedException)
@@ -89,7 +86,7 @@ internal sealed class ResilientSocketConnection : IBusConnection
                 }
             }
 
-            var delay = _reconnection.DelayAfter(failedAttempts, Random.Shared.NextDouble());
+            var delay = _settings.Reconnection.DelayAfter(failedAttempts, Random.Shared.NextDouble());
             await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
         }
     }

@@ -46,7 +46,7 @@ internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposa
     /// <exception cref="BusHandshakeException">The router refused the process.</exception>
     /// <exception cref="BusDisconnectedException">The router closed the connection during the handshake.</exception>
     public static async Task<SocketConnection> OpenAsync(
-        string socketPath, BusCatalogSet catalogs, BusLiveness liveness, TimeProvider timeProvider, IFrameReceiver receiver,
+        string socketPath, BusCatalogSet catalogs, SocketBusSettings settings, TimeProvider timeProvider, IFrameReceiver receiver,
         Action<SocketConnection, Exception?> onLost, CancellationToken cancellationToken)
     {
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -60,11 +60,11 @@ internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposa
             throw;
         }
 
-        var connection = new SocketConnection(new SocketLink(socket, timeProvider), receiver, socketPath, onLost);
+        var connection = new SocketConnection(new SocketLink(socket, timeProvider, settings.QueueLimits), receiver, socketPath, onLost);
         connection._link.Start(connection);
         try
         {
-            await connection.GreetAsync(catalogs, liveness, timeProvider, cancellationToken).ConfigureAwait(false);
+            await connection.GreetAsync(catalogs, settings.Liveness, timeProvider, cancellationToken).ConfigureAwait(false);
         }
         catch
         {
@@ -95,13 +95,15 @@ internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposa
 
     #region Sending
 
+    /// <summary>Queues a frame for the router, waiting for room while the send queue is at its bound.</summary>
     /// <exception cref="BusDisconnectedException">The connection to the router is lost.</exception>
-    public ValueTask SendAsync(BusFrame frame, CancellationToken cancellationToken)
+    public async ValueTask SendAsync(BusFrame frame, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(frame);
-        cancellationToken.ThrowIfCancellationRequested();
-        Enqueue(TransportMessage.Publish(frame));
-        return ValueTask.CompletedTask;
+        if (!await _link.EnqueueAsync(TransportMessage.Publish(frame), cancellationToken).ConfigureAwait(false))
+        {
+            throw Lost();
+        }
     }
 
     /// <exception cref="BusDisconnectedException">The connection to the router is lost.</exception>

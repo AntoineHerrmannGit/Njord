@@ -9,7 +9,8 @@ namespace Njord.Bus.Sockets;
 /// One client connected to the socket router. Its first message must be a hello, within the handshake timeout, whose
 /// contracts match the router's; once welcomed, the link watches the client's liveness, and the session routes what
 /// the client sends, applies its subscriptions, and queues the frames routed to it. Never blocks the client that sent
-/// a frame: delivery only queues it on this client's link.
+/// a frame: delivery only queues it on this client's link, and a client whose queue reaches its bound reads too
+/// slowly: it is disconnected, to reconnect and catch up, rather than slowing the others or filling the memory.
 /// </summary>
 internal sealed class RouterSession : IFrameReceiver, ITransportMessageHandler, IAsyncDisposable
 {
@@ -26,6 +27,7 @@ internal sealed class RouterSession : IFrameReceiver, ITransportMessageHandler, 
     private readonly ILogger _logger;
     private ITimer? _helloDeadline;
     private int _state = Greeting;
+    private int _isTooSlow;
 
     public RouterSession(
         long number, SocketLink link, BusRouter router, BusCatalogSet catalogs, BusLiveness liveness, TimeProvider timeProvider,
@@ -102,7 +104,25 @@ internal sealed class RouterSession : IFrameReceiver, ITransportMessageHandler, 
     #region Routing
 
     public void Deliver(BusFrame frame, long subscriptionId)
-        => _link.TryEnqueue(TransportMessage.Deliver(subscriptionId, frame));
+    {
+        if (_link.TryEnqueueWithinBound(TransportMessage.Deliver(subscriptionId, frame)) == EnqueueOutcome.Full)
+        {
+            DisconnectTooSlow();
+        }
+    }
+
+    /// <summary>The client does not read what is routed to it fast enough: closed at once, its queue dropped.</summary>
+    private void DisconnectTooSlow()
+    {
+        if (Interlocked.Exchange(ref _isTooSlow, 1) == 1)
+        {
+            return;
+        }
+
+        var (bytes, messages) = _link.Queued;
+        SocketBusLog.ClientTooSlow(_logger, Number, messages, bytes);
+        _link.Abort(new IOException($"Bus client {Number} reads too slowly: {messages} messages and {bytes} bytes waiting."));
+    }
 
     public void Handle(TransportMessage message)
     {

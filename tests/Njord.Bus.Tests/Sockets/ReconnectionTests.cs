@@ -14,7 +14,10 @@ namespace Njord.Bus.Tests.Sockets;
 /// </summary>
 public sealed class ReconnectionTests : IAsyncLifetime
 {
-    private static readonly BusReconnection _fast = new() { InitialDelay = TimeSpan.FromMilliseconds(10), MaximumDelay = TimeSpan.FromMilliseconds(50) };
+    private static readonly SocketBusSettings _fast = new()
+    {
+        Reconnection = new BusReconnection { InitialDelay = TimeSpan.FromMilliseconds(10), MaximumDelay = TimeSpan.FromMilliseconds(50) },
+    };
 
     private readonly SocketBusFixture _bus = new();
     private readonly List<BusClient> _clients = [];
@@ -192,7 +195,7 @@ public sealed class ReconnectionTests : IAsyncLifetime
     #endregion
 
     private static SocketBusConnector Connector(string socketPath, BusCatalogSet catalogs)
-        => new(socketPath, catalogs, BusLiveness.Default, _fast, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
+        => new(socketPath, catalogs, _fast, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
 
     private async Task<(BusClient Client, Inbox<BusConnectionState> States)> ConnectAsync()
     {
@@ -206,7 +209,7 @@ public sealed class ReconnectionTests : IAsyncLifetime
 
     private async Task StartRouterAsync(BusCatalogSet catalogs, string? socketPath = null)
     {
-        var router = new SocketBusRouter(socketPath ?? _bus.SocketPath, catalogs, BusLiveness.Default, _bus.Clock, _bus.Time, NullLogger<SocketBusRouter>.Instance);
+        var router = new SocketBusRouter(socketPath ?? _bus.SocketPath, catalogs, SocketBusSettings.Default, _bus.Clock, _bus.Time, NullLogger<SocketBusRouter>.Instance);
         _routers.Add(router);
         await router.StartAsync(TestContext.Current.CancellationToken);
     }

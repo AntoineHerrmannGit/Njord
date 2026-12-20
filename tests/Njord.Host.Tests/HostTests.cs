@@ -98,12 +98,28 @@ public sealed class HostTests : IAsyncDisposable
         using var host = builder.Build();
 
         // When
-        var liveness = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<BusOptions>>().Value.ToLiveness();
+        var liveness = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<BusOptions>>().Value.ToSettings().Liveness;
 
         // Then
         Assert.Equal(TimeSpan.FromMinutes(2), liveness.DeadAfter);
         Assert.Equal(BusLiveness.Default.HeartbeatInterval, liveness.HeartbeatInterval);
         Assert.Equal(BusLiveness.Default.HandshakeTimeout, liveness.HandshakeTimeout);
+    }
+
+    [Fact]
+    public void Bounds_of_the_send_queues_come_from_the_configuration_with_defaults_for_the_rest()
+    {
+        // Given a Host whose configuration only bounds the queues to 5 000 messages
+        var builder = HostComposition.CreateBuilder([]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:MaximumQueueMessages", "5000")]);
+        using var host = builder.Build();
+
+        // When
+        var limits = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<BusOptions>>().Value.ToSettings().QueueLimits;
+
+        // Then
+        Assert.Equal(5_000, limits.MaximumMessages);
+        Assert.Equal(BusQueueLimits.Default.MaximumBytes, limits.MaximumBytes);
     }
 
     [Fact]
@@ -175,7 +191,7 @@ public sealed class HostTests : IAsyncDisposable
 
     private async Task<BusClient> ConnectAsync(BusCatalogSet catalogs)
     {
-        var connector = new SocketBusConnector(_socketPath, catalogs, BusLiveness.Default, BusReconnection.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, catalogs, SocketBusSettings.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
         return await BusClient.ConnectAsync(connector, new ReplayClock(new Timestamp(1)), TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken)
             .WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
