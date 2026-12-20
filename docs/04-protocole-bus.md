@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 7 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique et files d'envoi bornées. La suite de la fiabilité suivra. |
+| **Statut** | Version 8 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous. La suite de la fiabilité suivra. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -130,6 +130,7 @@ Une trame est une enveloppe suivie du contenu (§2). Le routeur ne lit que l'env
 | Envoyé à | `int64`, nanosecondes UTC depuis l'époque Unix | toutes |
 | Sujet | chaîne (§3.2) ; pour une réponse, la boîte privée de l'émetteur de la commande ou de la requête | toutes |
 | Numéro de séquence | `int64`, à partir de 1, par producteur et par sujet | événement |
+| Producteur | `Guid` : le client qui publie, le même à travers ses reconnexions (§9.9) | événement |
 | Identifiant du message | `Guid` | commande, requête |
 | Boîte de réponse | chaîne | commande, requête |
 | Identifiant corrélé | `Guid` : l'identifiant de la commande ou de la requête à laquelle on répond | réponse |
@@ -188,10 +189,12 @@ Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
 | 4 | client → routeur | `Unsubscribe` | identifiant de l'abonnement (`int64`) |
 | 5 | client → routeur | `Flush` | identifiant (`int64`) |
 | 6 | routeur → client | `Flushed` | identifiant du `Flush` (`int64`) |
-| 7 | client → routeur | `Hello` : premier message obligatoire | version du protocole du socket (`uint16`) ; puis, dans la version 2 : silence après lequel le client demande à être considéré mort (`uint32`, millisecondes), nombre de catalogues (`int32`), et pour chacun : nom (chaîne) et empreinte (`uint64`) |
+| 7 | client → routeur | `Hello` : premier message obligatoire | version du protocole du socket (`uint16`, 3 aujourd'hui) ; puis : silence après lequel le client demande à être considéré mort (`uint32`, millisecondes), nombre de catalogues (`int32`), et pour chacun : nom (chaîne) et empreinte (`uint64`) |
 | 8 | routeur → client | `Welcome` : connexion acceptée | silence après lequel le routeur demande à être considéré mort (`uint32`, millisecondes) |
 | 9 | routeur → client | `Rejected` : connexion refusée, puis fermée | raison (chaîne) |
 | 10 | les deux sens | `Heartbeat` : l'émetteur est vivant | aucun |
+| 11 | client → routeur | `Replay` : redemande des événements manqués (§9.9) | identifiant de la demande (`int64`), abonnement (`int64`), début de l'abonnement (`int64`, nanosecondes UTC), seulement les sources listées (`uint8`, 1 ou 0), nombre de positions (`int32`), et pour chacune : producteur (`Guid`), sujet (chaîne), dernier numéro reçu (`int64`) |
+| 12 | routeur → client | `Replayed` : les événements encore présents ont été livrés | identifiant de la demande (`int64`), nombre de trous (`int32`), et pour chacun : producteur (`Guid`), sujet (chaîne, vide pour « tout peut manquer »), premier et dernier numéro manquants (`int64`, 0 si inconnu) |
 
 - Le routeur traite les messages d'un client un par un, dans l'ordre d'arrivée. Un abonnement est donc actif pour tout ce que ce client envoie ensuite ; `Flush` / `Flushed` permet d'attendre que le routeur ait tout traité (`IMessageBus.FlushAsync`), par exemple avant qu'un service s'annonce prêt.
 - Une trame qui correspond à plusieurs abonnements d'un même client lui est envoyée une fois par abonnement.
@@ -247,7 +250,7 @@ Un processus figé (interblocage, boucle sans fin, machine saturée) garde son s
 Le Host peut redémarrer (plantage, mise à jour, fermeture par l'utilisateur) pendant que l'UI et les autres processus tournent. La connexion d'un client (`SocketBusConnector`) survit donc à la perte de son socket, sans que `BusClient` ni les services le voient :
 
 - **Abonnements conservés** : la connexion garde les abonnements déclarés, y compris la boîte de réception des réponses. À la reconnexion, elle refait la poignée de main puis les redéclare tels qu'ils sont à ce moment : un abonnement pris pendant la coupure est déclaré, un abonnement abandonné ne l'est plus.
-- **Envoi hors connexion** : `PublishAsync`, `SendAsync`, `RequestAsync` et `FlushAsync` échouent aussitôt par une `BusDisconnectedException` (dérivée d'`IOException`). Rien n'est gardé en mémoire : l'appelant sait que rien n'est parti et décide. Le rattrapage des messages manqués (5d) et le renvoi des commandes (5e) viendront ensuite. Une commande ou une requête déjà partie attend sa réponse jusqu'à son propre délai : la boîte de réception étant redéclarée, une réponse envoyée après la reconnexion arrive.
+- **Envoi hors connexion** : `PublishAsync`, `SendAsync`, `RequestAsync` et `FlushAsync` échouent aussitôt par une `BusDisconnectedException` (dérivée d'`IOException`). Rien n'est gardé en mémoire : l'appelant sait que rien n'est parti et décide. Les événements manqués pendant la coupure sont rattrapés (§9.9) ; le renvoi des commandes (5e) viendra ensuite. Une commande ou une requête déjà partie attend sa réponse jusqu'à son propre délai : la boîte de réception étant redéclarée, une réponse envoyée après la reconnexion arrive.
 - **Rythme** (`BusReconnection`) : une première tentative aussitôt, puis des attentes de 100 ms, 200 ms, 400 ms… jusqu'à 5 s, sans fin. Chaque attente varie de ±20 %, pour que les processus ne frappent pas tous ensemble au redémarrage du Host.
 - **Host pas encore démarré** : la première connexion (`ConnectAsync`) attend au même rythme, jusqu'à ce que le Host réponde ou que l'appelant annule ; un journal signale l'attente.
 - **Refus** : si le Host, redémarré avec d'autres contrats, refuse la reconnexion, le client cesse de retenter, passe à l'état `Refused` et le journalise en critique. Seul un redémarrage du processus dans la bonne version peut rejoindre le bus. Les envois échouent alors en donnant la raison du refus.
@@ -260,13 +263,30 @@ Chaque bout d'une connexion a une file d'envoi bornée (`BusQueueLimits`, dans `
 
 - **Mesure** : la place d'un message est réservée quand il entre dans la file, et libérée une fois ses octets écrits dans le socket. L'écriture se fait par lots de 64 Kio au plus : le tampon d'écriture ne peut donc pas contourner la borne. Un message plus gros que la borne part quand il est seul dans la file.
 - **Messages de contrôle** (abonnements, flush, poignée de main, heartbeats) : toujours admis, car peu nombreux et petits.
-- **Côté routeur** : le routeur n'attend jamais un client, ce qui ralentirait tous les autres. Un client dont la file atteint la borne lit trop lentement : il est **déconnecté** aussitôt, sa file abandonnée, avec un journal (`ClientTooSlow`). Il se reconnecte seul (§9.7) ; le rattrapage des messages manqués viendra avec le rejeu (5d).
+- **Côté routeur** : le routeur n'attend jamais un client, ce qui ralentirait tous les autres. Un client dont la file atteint la borne lit trop lentement : il est **déconnecté** aussitôt, sa file abandonnée, avec un journal (`ClientTooSlow`). Il se reconnecte seul (§9.7) et rattrape les événements de sa file abandonnée (§9.9).
 - **Côté client** : un envoi (`PublishAsync`, `SendAsync`, `RequestAsync`, réponses comprises) **attend qu'il y ait de la place**, en respectant son `CancellationToken`. Un producteur trop rapide pour un routeur lent ou figé est ainsi ralenti au lieu de remplir la mémoire. Si la connexion est perdue pendant l'attente, l'envoi échoue par `BusDisconnectedException`, ou, si la place s'est libérée juste avant la perte, part dans la file et se perd avec elle, comme tout message déjà en file.
 - Le Host règle ses bornes dans la section `Njord:Bus` de sa configuration (`MaximumQueueBytes`, `MaximumQueueMessages`).
 - Limite : les files de distribution internes à un client (une par abonnement) ne sont pas encore bornées ; un gestionnaire lent y accumule les messages reçus.
+
+### 9.9 Rejeu et détection des trous
+
+Le routeur ne garantit pas qu'un client reçoive tout : une coupure, un client trop lent déconnecté, un redémarrage du Host perdent des événements. C'est le **client** qui sait où il en est, demande ce qui lui manque, et choisit sa façon de rattraper. Le routeur, lui, garde un tampon et répond.
+
+- **Numérotation** : chaque client tire au démarrage une identité de producteur (un `Guid`), qu'il garde à travers ses reconnexions et écrit dans chaque événement (§7). Ses événements sont numérotés à partir de 1, par sujet. Un trou est donc un saut dans les numéros d'un même producteur sur un même sujet (une « source »).
+- **Tampon de rejeu du routeur** (`BusReplayLimits`, dans `SocketBusSettings`) : les événements seulement, en mémoire, jamais sur disque. Il garde au plus **1 000 événements par sujet**, et en tout **256 Mio et 5 minutes** ; le plus ancien part dès qu'une borne est dépassée. Chaque événement est daté par l'horloge du routeur à son enregistrement. Pour chaque source, le routeur se souvient aussi, tant qu'il tourne, du premier numéro reçu et du dernier évincé : il peut ainsi dire ce qui est perdu pour de bon.
+- **Demande de rejeu** (`Replay`) : pour un abonnement déjà déclaré, le client donne le début de l'abonnement et, pour chaque source dont il a reçu quelque chose, le dernier numéro reçu. Le routeur livre, comme des `Deliver` ordinaires et dans l'ordre où il les a enregistrés, les événements du tampon qui correspondent à l'abonnement, enregistrés depuis son début, et postérieurs à la position donnée (toute la source si le client ne la connaît pas, sauf si la demande se limite aux sources listées). Il répond ensuite `Replayed` avec les trous qu'il ne peut pas combler. Ces envois attendent que la file du client soit sous la moitié de sa borne (§9.8) : l'autre moitié reste au flux en direct, et un gros rejeu ne fait jamais passer le client pour trop lent.
+- **Trous signalés par le routeur** : événements évincés depuis le début de l'abonnement ; et, si le routeur a démarré après le début de l'abonnement (Host redémarré), « **tout peut manquer** » (sujet vide, producteur vide), ainsi que les numéros d'une source antérieurs au premier qu'il a reçu.
+- **Stratégie de rattrapage**, choisie par abonnement (`SubscriptionOptions.CatchUp`) :
+  - `Replay` (par défaut) : à un saut de numéros, le client retient les événements suivants de cette source et redemande au routeur ceux qui manquent, puis livre tout dans l'ordre. Après une reconnexion, une seule demande couvre toutes les sources de l'abonnement ; ce qui arrive en direct entre-temps est retenu. Ce que le routeur n'a plus est signalé comme un trou, à sa place dans le flux ; quand tout peut manquer, seul ce trou-là est signalé. Un doublon (reçu en direct et rejoué) est écarté.
+  - `ReportOnly` : le trou est signalé aussitôt, sans rien redemander, et le flux continue ; après une reconnexion, « tout peut manquer » est signalé. Pour un service qui recharge toujours un snapshot.
+  - `Ignore` : aucun suivi, pour un écran qui n'affiche que la dernière valeur.
+- **Signalement d'un trou** (`BusGap` : sujet, producteur, premier et dernier numéro manquants, 0 si inconnu) : journalisé, puis événement `IMessageBus.GapDetected`, puis gestionnaire de l'abonnement (`SubscriptionOptions.OnGap`), tous à la place du trou dans le flux de l'abonnement, après les événements reçus avant lui et avant ceux reçus après. Le service y demande un snapshot au service propriétaire.
+- **Horloges** : le client date le début de ses abonnements, le routeur ses enregistrements, chacun avec son `IClock`. Sur le poste, c'est la même horloge système.
+- Le Host règle son tampon dans la section `Njord:Bus` (`ReplayMaximumEventsPerTopic`, `ReplayMaximumBytes`, `ReplayMaximumAge`).
+- Limite : le souvenir des sources (quelques dizaines d'octets chacune) grandit avec le nombre de couples producteur-sujet tant que le routeur tourne. Un processus qui redémarre devient un nouveau producteur.
 
 ---
 
 ## 10. À venir
 
-- **Fiabilité** : tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.
+- **Fiabilité** : renvoi des commandes avec clé d'idempotence.

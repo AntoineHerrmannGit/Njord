@@ -220,6 +220,9 @@ internal sealed class ResilientSocketConnection : IBusConnection
     public ValueTask FlushAsync(CancellationToken cancellationToken)
         => CurrentOrThrow().FlushAsync(cancellationToken);
 
+    public ValueTask<IReadOnlyList<BusGap>> ReplayAsync(ReplayRequest request, CancellationToken cancellationToken)
+        => CurrentOrThrow().ReplayAsync(request, cancellationToken);
+
     private SocketConnection CurrentOrThrow()
     {
         var current = Volatile.Read(ref _current);

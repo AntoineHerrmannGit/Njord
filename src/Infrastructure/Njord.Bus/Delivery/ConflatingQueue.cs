@@ -6,13 +6,16 @@ namespace Njord.Bus.Delivery;
 
 /// <summary>
 /// Keeps only the latest frame of each topic not dequeued yet (<see cref="DeliveryMode.LatestPerTopic"/>). A newer frame
-/// replaces the waiting one in place, so topics are still served in the order they first became pending.
+/// replaces the waiting one in place, so topics are still served in the order they first became pending. Gaps are
+/// never conflated: each one keeps its place.
 /// </summary>
 internal sealed class ConflatingQueue : ISubscriptionQueue
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<BusTopic, BusFrame> _latest = [];
-    private readonly Channel<BusTopic> _pendingTopics = Channel.CreateUnbounded<BusTopic>(
+
+    /// <summary>The order of service: a frame stands for its topic, whose latest frame is served; a gap for itself.</summary>
+    private readonly Channel<SubscriptionItem> _pending = Channel.CreateUnbounded<SubscriptionItem>(
         new UnboundedChannelOptions { SingleReader = true });
 
     public void Enqueue(BusFrame frame)
@@ -26,7 +29,7 @@ internal sealed class ConflatingQueue : ISubscriptionQueue
                 return;
             }
 
-            var isQueued = _pendingTopics.Writer.TryWrite(topic);
+            var isQueued = _pending.Writer.TryWrite(new SubscriptionItem(frame, null));
             if (isQueued)
             {
                 _latest[topic] = frame;
@@ -34,30 +37,44 @@ internal sealed class ConflatingQueue : ISubscriptionQueue
         }
     }
 
-    public bool TryDequeue(out BusFrame frame)
+    public void EnqueueGap(BusGap gap)
     {
-        frame = null!;
-        if (!_pendingTopics.Reader.TryRead(out var topic))
+        lock (_gate)
         {
+            _pending.Writer.TryWrite(new SubscriptionItem(null, gap));
+        }
+    }
+
+    public bool TryDequeue(out SubscriptionItem item)
+    {
+        if (!_pending.Reader.TryRead(out var pending))
+        {
+            item = default;
             return false;
+        }
+
+        if (pending.Gap != null)
+        {
+            item = pending;
+            return true;
         }
 
         lock (_gate)
         {
-            _latest.Remove(topic, out var latest);
-            frame = latest!;
+            _latest.Remove(pending.Frame!.Envelope.Topic, out var latest);
+            item = new SubscriptionItem(latest, null);
             return true;
         }
     }
 
     public ValueTask<bool> WaitToDequeueAsync(CancellationToken cancellationToken)
-        => _pendingTopics.Reader.WaitToReadAsync(cancellationToken);
+        => _pending.Reader.WaitToReadAsync(cancellationToken);
 
     public void Complete()
     {
         lock (_gate)
         {
-            _pendingTopics.Writer.TryComplete();
+            _pending.Writer.TryComplete();
         }
     }
 }

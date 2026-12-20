@@ -153,8 +153,38 @@ internal sealed class RouterSession : IFrameReceiver, ITransportMessageHandler, 
             case TransportOpcode.Flush:
                 _link.TryEnqueue(TransportMessage.Flushed(message.FlushId));
                 break;
+            case TransportOpcode.Replay:
+                // Collected now, in the order of what the client sent: its subscription is already declared.
+                var outcome = _router.Replay(this, message.Replay!);
+                _ = SendReplayedAsync(message.RequestId, message.Replay!.SubscriptionId, outcome);
+                break;
             default:
                 throw new InvalidDataException($"A client may not send {message.Opcode} messages.");
+        }
+    }
+
+    #endregion
+
+    #region Replay
+
+    /// <summary>
+    /// Sends the replayed events, waiting for room in the queue rather than disconnecting the client, then the gaps.
+    /// Runs aside: the client's other messages go on being read meanwhile.
+    /// </summary>
+    private async Task SendReplayedAsync(long requestId, long subscriptionId, ReplayOutcome outcome)
+    {
+        foreach (var frame in outcome.Frames)
+        {
+            if (!await _link.EnqueueReplayedAsync(TransportMessage.Deliver(subscriptionId, frame), CancellationToken.None).ConfigureAwait(false))
+            {
+                // Closed: the client asks again once reconnected.
+                return;
+            }
+        }
+
+        if (_link.TryEnqueue(TransportMessage.Replayed(requestId, outcome.Gaps)))
+        {
+            SocketBusLog.Replayed(_logger, Number, outcome.Frames.Count, outcome.Gaps.Count);
         }
     }
 

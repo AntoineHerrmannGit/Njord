@@ -6,18 +6,21 @@ namespace Njord.Bus.Delivery;
 /// <summary>Keeps every frame, in arrival order (<see cref="DeliveryMode.EveryMessage"/>).</summary>
 internal sealed class OrderedQueue : ISubscriptionQueue
 {
-    private readonly Channel<BusFrame> _frames = Channel.CreateUnbounded<BusFrame>(
+    private readonly Channel<SubscriptionItem> _items = Channel.CreateUnbounded<SubscriptionItem>(
         new UnboundedChannelOptions { SingleReader = true });
 
     public void Enqueue(BusFrame frame)
-        => _frames.Writer.TryWrite(frame);
+        => _items.Writer.TryWrite(new SubscriptionItem(frame, null));
 
-    public bool TryDequeue(out BusFrame frame)
-        => _frames.Reader.TryRead(out frame!);
+    public void EnqueueGap(BusGap gap)
+        => _items.Writer.TryWrite(new SubscriptionItem(null, gap));
+
+    public bool TryDequeue(out SubscriptionItem item)
+        => _items.Reader.TryRead(out item);
 
     public ValueTask<bool> WaitToDequeueAsync(CancellationToken cancellationToken)
-        => _frames.Reader.WaitToReadAsync(cancellationToken);
+        => _items.Reader.WaitToReadAsync(cancellationToken);
 
     public void Complete()
-        => _frames.Writer.TryComplete();
+        => _items.Writer.TryComplete();
 }

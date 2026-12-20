@@ -63,6 +63,21 @@ internal sealed class RoutingTable
         }
     }
 
+    /// <summary>The subscription <paramref name="subscriptionId"/> of <paramref name="receiver"/>; null if it has none such.</summary>
+    public SubscriptionRoute? Find(IFrameReceiver receiver, long subscriptionId)
+    {
+        var entries = Volatile.Read(ref _entries);
+        foreach (var entry in entries)
+        {
+            if (entry.Receiver == receiver && entry.Route.Id == subscriptionId)
+            {
+                return entry.Route;
+            }
+        }
+
+        return null;
+    }
+
     private void Publish()
         => Volatile.Write(ref _index, RoutingIndex.Build(_entries));
 

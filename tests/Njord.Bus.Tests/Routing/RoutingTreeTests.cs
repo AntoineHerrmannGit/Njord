@@ -78,7 +78,7 @@ public sealed class RoutingTreeTests : IAsyncLifetime
             // When an event or a reply of a random type is sent on a random topic
             var topic = new BusTopic(RandomTopic(random));
             var envelope = random.Next(2) == 0
-                ? BusEnvelope.Event(PickConcreteType(random), topic, 1, _now)
+                ? BusEnvelope.Event(PickConcreteType(random), topic, Guid.NewGuid(), 1, _now)
                 : BusEnvelope.Reply(PickConcreteType(random), topic, Guid.NewGuid(), _now);
             _receiver.Clear();
             await SendAsync(envelope);
@@ -193,13 +193,13 @@ public sealed class RoutingTreeTests : IAsyncLifetime
         => _connection.Subscribe(new SubscriptionRoute(id, new TopicPattern(pattern), kind, type));
 
     private Task PublishAsync(string topic, MessageTypeId type)
-        => SendAsync(BusEnvelope.Event(type, new BusTopic(topic), 1, _now));
+        => SendAsync(BusEnvelope.Event(type, new BusTopic(topic), Guid.NewGuid(), 1, _now));
 
     private async Task SendAsync(BusEnvelope envelope)
         => await _connection.SendAsync(new BusFrame(envelope, ReadOnlyMemory<byte>.Empty), TestContext.Current.CancellationToken);
 
     private static BusFrame EventFrame(string topic, MessageTypeId type)
-        => new(BusEnvelope.Event(type, new BusTopic(topic), 1, _now), ReadOnlyMemory<byte>.Empty);
+        => new(BusEnvelope.Event(type, new BusTopic(topic), Guid.NewGuid(), 1, _now), ReadOnlyMemory<byte>.Empty);
 
     private static string RandomTopic(Random random)
     {

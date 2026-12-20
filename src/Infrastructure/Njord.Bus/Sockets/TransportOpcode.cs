@@ -32,4 +32,10 @@ public enum TransportOpcode : byte
 
     /// <summary>Either way: the sender is alive and had nothing else to send. Consumed by the link itself.</summary>
     Heartbeat = 10,
+
+    /// <summary>Client to router: asks again for the events one of its subscriptions missed (docs/04-protocole-bus.md §9.9).</summary>
+    Replay = 11,
+
+    /// <summary>Router to client: the events asked for are delivered; lists those gone for good.</summary>
+    Replayed = 12,
 }

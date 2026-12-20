@@ -113,7 +113,7 @@ public sealed class HandshakeTests : IAsyncLifetime
         using var peer = await RawBusPeer.ConnectAsync(_bus.SocketPath);
 
         // When it publishes without hello
-        var frame = new BusFrame(BusEnvelope.Event(PriceChanged.MessageType, new BusTopic("md.quote.1842"), 1, _bus.Clock.Now), new byte[4]);
+        var frame = new BusFrame(BusEnvelope.Event(PriceChanged.MessageType, new BusTopic("md.quote.1842"), Guid.NewGuid(), 1, _bus.Clock.Now), new byte[4]);
         await peer.SendAsync(TransportMessage.Publish(frame));
 
         // Then the router closes the connection without answering

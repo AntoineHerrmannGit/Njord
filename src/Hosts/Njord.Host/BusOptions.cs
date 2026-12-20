@@ -1,3 +1,4 @@
+using Njord.Bus.Routing;
 using Njord.Bus.Sockets;
 
 namespace Njord.Host;
@@ -29,11 +30,21 @@ public sealed class BusOptions
     /// <summary>Most messages waiting to be sent to one process before it is disconnected as too slow; empty for the default.</summary>
     public int? MaximumQueueMessages { get; set; }
 
+    /// <summary>Most events the router keeps per topic for replay; empty for the default.</summary>
+    public int? ReplayMaximumEventsPerTopic { get; set; }
+
+    /// <summary>Most bytes the router keeps in all for replay; empty for the default.</summary>
+    public long? ReplayMaximumBytes { get; set; }
+
+    /// <summary>Oldest event the router keeps for replay; empty for the default.</summary>
+    public TimeSpan? ReplayMaximumAge { get; set; }
+
     /// <summary>The settings of the router, defaults filled in for what is not configured.</summary>
     public SocketBusSettings ToSettings()
     {
         var liveness = BusLiveness.Default;
         var limits = BusQueueLimits.Default;
+        var replay = BusReplayLimits.Default;
         return new SocketBusSettings
         {
             Liveness = new BusLiveness
@@ -47,6 +58,12 @@ public sealed class BusOptions
             {
                 MaximumBytes = MaximumQueueBytes ?? limits.MaximumBytes,
                 MaximumMessages = MaximumQueueMessages ?? limits.MaximumMessages,
+            },
+            Replay = new BusReplayLimits
+            {
+                MaximumEventsPerTopic = ReplayMaximumEventsPerTopic ?? replay.MaximumEventsPerTopic,
+                MaximumBytes = ReplayMaximumBytes ?? replay.MaximumBytes,
+                MaximumAge = ReplayMaximumAge ?? replay.MaximumAge,
             },
         };
     }

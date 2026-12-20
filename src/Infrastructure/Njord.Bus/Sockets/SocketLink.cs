@@ -83,10 +83,20 @@ internal sealed class SocketLink : IAsyncDisposable
     }
 
     /// <summary>Queues a frame for sending, waiting for room while the queue is at its bound; false when the link is closed.</summary>
-    public async ValueTask<bool> EnqueueAsync(TransportMessage message, CancellationToken cancellationToken)
+    public ValueTask<bool> EnqueueAsync(TransportMessage message, CancellationToken cancellationToken)
+        => EnqueueWhenRoomAsync(message, leaveHalf: false, cancellationToken);
+
+    /// <summary>
+    /// Queues a replayed frame, waiting until the queue is below half its bound: the other half stays for the frames
+    /// routed meanwhile, so that a large replay never makes the client look too slow. False when the link is closed.
+    /// </summary>
+    public ValueTask<bool> EnqueueReplayedAsync(TransportMessage message, CancellationToken cancellationToken)
+        => EnqueueWhenRoomAsync(message, leaveHalf: true, cancellationToken);
+
+    private async ValueTask<bool> EnqueueWhenRoomAsync(TransportMessage message, bool leaveHalf, CancellationToken cancellationToken)
     {
         var size = TransportCodec.GetSize(message);
-        if (!await _budget.ReserveAsync(size, cancellationToken).ConfigureAwait(false))
+        if (!await _budget.ReserveAsync(size, leaveHalf, cancellationToken).ConfigureAwait(false))
         {
             return false;
         }

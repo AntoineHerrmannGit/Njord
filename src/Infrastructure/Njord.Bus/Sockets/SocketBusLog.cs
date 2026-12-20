@@ -43,4 +43,7 @@ internal static partial class SocketBusLog
 
     [LoggerMessage(EventId = 2013, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} reads too slowly, {Messages} messages and {Bytes} bytes waiting: disconnected")]
     public static partial void ClientTooSlow(ILogger logger, long clientNumber, int messages, long bytes);
+
+    [LoggerMessage(EventId = 2014, Level = LogLevel.Information, Message = "Replayed {Events} events to bus client {ClientNumber}; {Gaps} gaps it can no longer fill")]
+    public static partial void Replayed(ILogger logger, long clientNumber, int events, int gaps);
 }
