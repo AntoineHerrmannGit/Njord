@@ -329,6 +329,7 @@ Poste : AMD Ryzen 9 9900X (12 cœurs, 24 threads), 62 Go, Windows 11, .NET 10.0.
 | Écriture / lecture d'une trame d'événement | 14 ns / 42 ns (168 octets alloués à la lecture) |
 | Routage seul / enregistrement pour le rejeu et routage (tampon plein) | 42 ns / 195 ns |
 | Livraison seule / suivi des numéros et livraison (client) | 14 ns / 39 ns |
+| Mémoire des commandes pleine : nouvelle commande / copie reconnue | 200 ns (96 octets alloués) / 30 ns |
 
 **Bout en bout**, du publieur à l'abonné par le routeur, latences en µs :
 
