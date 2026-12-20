@@ -33,6 +33,11 @@ internal static class LayerDependencyRules
             return "a host is never referenced";
         }
 
+        if (target.Layer == Layer.BuildTool)
+        {
+            return "a build tool is referenced only as an analyzer";
+        }
+
         if (target.IsLoadedDynamically)
         {
             return "plugins and connectors are loaded at runtime, never referenced";
@@ -41,7 +46,7 @@ internal static class LayerDependencyRules
         var allowed = source.Layer switch
         {
             Layer.Core => false,
-            Layer.ApplicationContracts => target.Layer == Layer.Core,
+            Layer.ApplicationContracts => target.Layer is Layer.Core or Layer.ApplicationContracts,
             Layer.Business => target.Layer == Layer.Core || IsAllowedBusinessReference(source.Name, target.Name),
             Layer.Technical => target.Layer is Layer.Core or Layer.ApplicationContracts or Layer.Business or Layer.Technical,
             Layer.Presentation => target.Layer is Layer.Core or Layer.ApplicationContracts or Layer.Technical or Layer.Presentation
@@ -51,6 +56,14 @@ internal static class LayerDependencyRules
         };
 
         return allowed ? null : $"{source.Layer} may not reference {target.Layer} ({target.Name})";
+    }
+
+    /// <summary>Returns why <paramref name="source"/> may not use <paramref name="target"/> as an analyzer, or null if it may.</summary>
+    public static string? FindAnalyzerViolation(SolutionProject source, SolutionProject target)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        return target.Layer == Layer.BuildTool ? null : $"only a build tool can be an analyzer ({target.Name})";
     }
 
     private static bool IsAllowedBusinessReference(string source, string target)

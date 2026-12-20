@@ -7,6 +7,7 @@ Pre-trade trading desk desktop application in C# (.NET 10, Avalonia, Windows + L
 - `docs/01-cadrage-business.md` — requirements, with IDs (`DATA-04`, `NF-01`…) and milestones (J1 = research & backtest MVP).
 - `docs/02-architecture.md` — processes, layers, modules, ADRs. `docs/diagrams/` — Graphviz DOT diagrams.
 - `docs/03-bonnes-pratiques.md` — coding rules. **Read it before writing code.**
+- `docs/04-protocole-bus.md` — binary format of the bus messages (serializer, generator rules, type identifiers).
 
 ## Rules that matter most
 
@@ -35,6 +36,8 @@ dotnet test --solution Njord.slnx
 dotnet format Njord.slnx --verify-no-changes
 ```
 
+- `dotnet format` analyses the Debug configuration with the generated code: build in Debug first (as CI does for
+  `src/Build/Njord.Serialization.Generators`), otherwise usings needed only by generated types are reported as unnecessary.
 - SDK pinned in `global.json` (11.0.101, targeting `net10.0`); tests run on Microsoft Testing Platform (xUnit v3).
 - Package versions live in `Directory.Packages.props`; restore uses lock files (`packages.lock.json`, committed).
 - `tests/Njord.Architecture.Tests` enforces layers (project references, folder = layer) and source rules (one type

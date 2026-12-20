@@ -30,8 +30,14 @@ internal static class SolutionProjectCatalog
         var (layer, isLoadedDynamically) = LayerClassifier.Classify(relativePath);
         var document = XDocument.Load(projectFile);
 
-        var projectReferences = document.Descendants("ProjectReference")
-            .Select(reference => Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value.Replace('\\', '/')))
+        var references = document.Descendants("ProjectReference").ToList();
+        var projectReferences = references
+            .Where(reference => !IsAnalyzer(reference))
+            .Select(ProjectName)
+            .ToList();
+        var analyzerReferences = references
+            .Where(IsAnalyzer)
+            .Select(ProjectName)
             .ToList();
         var packageReferences = document.Descendants("PackageReference")
             .Select(reference => reference.Attribute("Include")!.Value)
@@ -42,6 +48,17 @@ internal static class SolutionProjectCatalog
             layer,
             isLoadedDynamically,
             projectReferences,
-            packageReferences);
+            packageReferences,
+            analyzerReferences);
     }
+
+    private static bool IsAnalyzer(XElement reference)
+    {
+        var outputItemType = reference.Attribute("OutputItemType")?.Value;
+        var referencesAssembly = reference.Attribute("ReferenceOutputAssembly")?.Value;
+        return outputItemType == "Analyzer" && referencesAssembly == "false";
+    }
+
+    private static string ProjectName(XElement reference)
+        => Path.GetFileNameWithoutExtension(reference.Attribute("Include")!.Value.Replace('\\', '/'));
 }

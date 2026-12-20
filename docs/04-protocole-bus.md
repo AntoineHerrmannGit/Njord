@@ -1,0 +1,116 @@
+# Njord — Protocole du bus : format binaire
+
+| | |
+|---|---|
+| **Statut** | Version 1 (20/12/2026) : sérialisation des messages. L'enveloppe et les trames suivront avec le bus. |
+| **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
+| **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
+
+Ce document décrit les octets échangés sur le bus. Il suffit pour écrire un client dans un autre langage, sans lire le code C#.
+
+---
+
+## 1. Principes
+
+- **Bus et sérialiseur génériques.** Le bus ne connaît aucun message : il transporte un contenu opaque accompagné d'un identifiant de type. `Njord.Serialization` sait écrire n'importe quel type composé de types sérialisables, sans rien savoir des messages de Njord.
+- **Généré à la compilation.** Le sérialiseur de chaque type marqué `[BusMessage]` est écrit par le générateur `Njord.Serialization.Generators`. Il n'y a pas de réflexion à l'exécution, et une erreur de contrat bloque la compilation.
+- **Pas de persistance, pas de version de schéma.** Les messages ne vivent que pendant l'exécution. Tous les processus d'une installation partagent les mêmes contrats ; ils comparent l'empreinte du catalogue à la connexion (§5).
+- **Compact et rapide.** Largeur fixe, petit-boutiste (*little-endian*), aucun nom de champ ni séparateur sur le fil. Un message de taille fixe s'écrit et se lit sans allocation.
+
+---
+
+## 2. Contenu d'un message
+
+Le contenu d'un message est la suite de ses membres, **dans l'ordre des paramètres du constructeur** retenu par le générateur (§4), sans en-tête ni remplissage. Sa taille exacte est connue avant l'écriture (`GetSerializedSize`).
+
+Exemple, `QuoteUpdate` (44 octets) :
+
+| Octets | Membre | Encodage |
+|---|---|---|
+| 0–3 | `Instrument` | `InstrumentId` → `int32` |
+| 4–11 | `Time` | `Timestamp` → `int64`, nanosecondes UTC depuis l'époque Unix |
+| 12–19 | `Bid` | `Price` → `int64`, valeur brute (échelle 10⁻⁹) |
+| 20–27 | `BidSize` | `Quantity` → `int64`, valeur brute (échelle 10⁻⁶) |
+| 28–35 | `Ask` | `Price` → `int64` |
+| 36–43 | `AskSize` | `Quantity` → `int64` |
+
+---
+
+## 3. Encodage des valeurs
+
+### 3.1 Primitifs
+
+| Type .NET | Octets | Encodage |
+|---|---|---|
+| `bool` | 1 | `0` ou `1` ; toute autre valeur est rejetée |
+| `byte`, `sbyte` | 1 | octet brut, complément à deux pour `sbyte` |
+| `short`, `ushort`, `char` | 2 | entier petit-boutiste ; `char` est son unité UTF-16 |
+| `int`, `uint` | 4 | entier petit-boutiste |
+| `float` | 4 | IEEE 754 simple précision, petit-boutiste |
+| `long`, `ulong` | 8 | entier petit-boutiste |
+| `double` | 8 | IEEE 754 double précision, petit-boutiste |
+| `Int128`, `UInt128` | 16 | entier petit-boutiste |
+| `decimal` | 16 | ses quatre parties `int32` (bas, milieu, haut, drapeaux), comme `decimal.GetBits` |
+| `Guid` | 16 | disposition de `Guid.TryWriteBytes` (trois premiers champs petit-boutistes) |
+| `DateOnly` | 4 | numéro de jour `int32` (`DayNumber`, 0 = 01/01/0001) |
+| `TimeOnly` | 8 | ticks `int64` (100 ns) depuis minuit |
+| `TimeSpan` | 8 | ticks `int64` (100 ns) |
+
+### 3.2 Chaînes, énumérations, nullables, listes
+
+| Forme | Encodage |
+|---|---|
+| `string` | longueur en octets UTF-8 (`int32`), puis les octets UTF-8. |
+| `string?` | idem ; une chaîne nulle s'écrit comme la longueur `-1`, sans octet. |
+| énumération | sa valeur, dans son type sous-jacent (`byte`, `int`…). |
+| `T?` (valeur ou référence) | un octet de présence (`0` absent, `1` présent), puis la valeur si elle est présente. |
+| `T[]`, `IReadOnlyList<T>` | le nombre d'éléments (`int32`), puis chaque élément. Les listes peuvent s'imbriquer. |
+
+À la lecture, un nombre d'éléments supérieur à ce que les octets restants peuvent contenir est rejeté avant toute allocation.
+
+### 3.3 Types composés
+
+Tout autre type (record, struct ou classe) est **décomposé récursivement** : ses membres sont écrits les uns après les autres, dans l'ordre des paramètres de son constructeur (§4). Les types du domaine en profitent sans dépendre du sérialiseur : `Price(long Raw)` s'écrit comme un `int64`, `InstrumentId(int Value)` comme un `int32`.
+
+Un message utilisé comme membre d'un autre message est écrit par son propre sérialiseur, sans son identifiant de type.
+
+---
+
+## 4. Règles du générateur
+
+- **Constructeur retenu** : le constructeur public qui a le plus de paramètres, à condition que chacun corresponde, par son nom (casse ignorée) et son type, à une propriété publique lisible. Un constructeur sans paramètre n'est accepté que pour un type sans propriété publique, pour ne jamais perdre d'état en silence.
+- **Convertisseurs** : un type qui ne se décompose pas (état privé, constructeur qui ne correspond à aucune propriété) ou qui mérite un encodage plus compact passe par un `IBusConverter<T>`, enregistré pour l'assembly avec `[assembly: BusConverter(typeof(…))]`.
+- **Erreurs de compilation** :
+
+| Code | Cause |
+|---|---|
+| `NJS001` | Le message n'est pas `partial`, est générique ou est imbriqué dans un autre type. |
+| `NJS002` | Un membre n'est pas sérialisable : type sans constructeur adapté ni convertisseur, type qui se contient lui-même, tableau multidimensionnel… Le message indique le chemin du membre. |
+| `NJS003` | Identifiant de type égal à zéro. |
+| `NJS004` | Identifiant de type utilisé par deux messages. |
+| `NJS005` | Convertisseur enregistré qui n'implémente pas `IBusConverter<T>` pour exactement un type. |
+
+---
+
+## 5. Identifiants de type et catalogue
+
+- Chaque message porte un identifiant `ushort` strictement positif, déclaré par `[BusMessage(id)]`. Les identifiants de `Njord.Contracts` sont regroupés dans `BusMessageTypeIds`, par plage :
+
+| Plage | Domaine |
+|---|---|
+| 1–99 | Protocole du bus (connexion, abonnements, accusés de réception, heartbeats) |
+| 100–199 | Market data |
+| 200–299 | Backtests |
+| 300–399 | Stratégies |
+| 400–499 | Ordres et positions |
+
+- Le générateur produit, pour chaque assembly qui déclare des messages, une classe `BusContractCatalog` :
+  - `Messages` : la liste des messages, triée par identifiant ;
+  - `Fingerprint` : une empreinte FNV-1a sur 64 bits de la description canonique de chaque message (identifiant, nom, membres et leur encodage, récursivement). Deux processus n'échangent des messages que si leurs empreintes sont égales : cela remplace la version de schéma.
+
+---
+
+## 6. À venir
+
+- **Enveloppe et trames** (étape du bus) : type de message, nature (événement, commande, requête, réponse), sujet, numéro de séquence, corrélation, horodatage, puis le contenu décrit ici ; trames préfixées par leur longueur sur les sockets Unix.
+- **Protocole de connexion** : poignée de main avec comparaison des empreintes, abonnements, heartbeats.

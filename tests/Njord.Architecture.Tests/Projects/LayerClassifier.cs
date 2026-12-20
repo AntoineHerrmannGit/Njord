@@ -27,6 +27,7 @@ internal static class LayerClassifier
             "Infrastructure" => (Layer.Technical, false),
             "Ui" => (Layer.Presentation, false),
             "Hosts" => (Layer.Host, false),
+            "Build" => (Layer.BuildTool, false),
             "Plugins" when name.StartsWith(ConnectorPrefix, StringComparison.Ordinal) => (Layer.Technical, true),
             "Plugins" when name.StartsWith(PluginPrefix, StringComparison.Ordinal) => (Layer.Presentation, true),
             _ => throw new InvalidOperationException(

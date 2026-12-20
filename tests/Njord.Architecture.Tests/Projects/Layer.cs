@@ -9,4 +9,5 @@ public enum Layer
     Technical,
     Presentation,
     Host,
+    BuildTool,
 }
