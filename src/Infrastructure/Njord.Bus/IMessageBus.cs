@@ -16,9 +16,21 @@ public interface IMessageBus
     /// Completes once the router has processed everything this bus sent before, subscriptions included: from then on,
     /// the messages other processes send reach the new subscriptions. Used before announcing a service as ready.
     /// </summary>
+    /// <exception cref="BusDisconnectedException">Not connected to the router at the moment: nothing was sent.</exception>
     ValueTask FlushAsync(CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Raised when the connection to the router changes state: lost and reconnecting, connected again, refused.
+    /// Subscriptions survive a reconnection; what is sent while not connected fails with a
+    /// <see cref="BusDisconnectedException"/>.
+    /// </summary>
+    event EventHandler<BusConnectionStateChangedEventArgs>? ConnectionStateChanged;
+
+    /// <summary>Where the connection to the router stands.</summary>
+    BusConnectionState ConnectionState { get; }
+
     /// <summary>Publishes an event to every subscription whose pattern matches <paramref name="topic"/>.</summary>
+    /// <exception cref="BusDisconnectedException">Not connected to the router at the moment: nothing was sent.</exception>
     ValueTask PublishAsync<TMessage>(BusTopic topic, TMessage message, CancellationToken cancellationToken)
         where TMessage : IBusMessage<TMessage>;
 
@@ -28,6 +40,7 @@ public interface IMessageBus
         where TMessage : IBusMessage<TMessage>;
 
     /// <summary>Sends a request to one responder of <paramref name="topic"/> and waits for its reply.</summary>
+    /// <exception cref="BusDisconnectedException">Not connected to the router at the moment: nothing was sent.</exception>
     Task<RequestResult<TReply>> RequestAsync<TRequest, TReply>(BusTopic topic, TRequest request, TimeSpan timeout, CancellationToken cancellationToken)
         where TRequest : IBusMessage<TRequest>
         where TReply : IBusMessage<TReply>;
@@ -39,6 +52,7 @@ public interface IMessageBus
         where TReply : IBusMessage<TReply>;
 
     /// <summary>Sends a command to one handler of <paramref name="topic"/> and waits for its acknowledgement.</summary>
+    /// <exception cref="BusDisconnectedException">Not connected to the router at the moment: nothing was sent.</exception>
     Task<RequestResult<CommandAcknowledgement>> SendAsync<TCommand>(BusTopic topic, TCommand command, TimeSpan timeout, CancellationToken cancellationToken)
         where TCommand : IBusMessage<TCommand>;
 

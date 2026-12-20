@@ -1,4 +1,3 @@
-using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Njord.Bus.Delivery;
 using Njord.Bus.Protocol;
@@ -175,7 +174,7 @@ public sealed class SocketBusTests : IAsyncLifetime
         await _bus.Router.DisposeAsync();
 
         // Then talking to the router fails explicitly
-        await Assert.ThrowsAsync<IOException>(() => client.FlushAsync(TestContext.Current.CancellationToken).AsTask());
+        await Assert.ThrowsAsync<BusDisconnectedException>(() => client.FlushAsync(TestContext.Current.CancellationToken).AsTask());
     }
 
     [Fact]
@@ -197,7 +196,7 @@ public sealed class SocketBusTests : IAsyncLifetime
 
         // When the router stops before the reply is ready
         await _bus.Router.DisposeAsync();
-        await Assert.ThrowsAsync<IOException>(() => responder.FlushAsync(TestContext.Current.CancellationToken).AsTask());
+        await Assert.ThrowsAsync<BusDisconnectedException>(() => responder.FlushAsync(TestContext.Current.CancellationToken).AsTask());
         answer.SetResult(new SquareReply(9));
 
         // Then the responder process still stops without failure
@@ -205,14 +204,21 @@ public sealed class SocketBusTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Connecting_without_a_router_fails()
+    public async Task Connecting_without_a_router_waits_until_the_caller_gives_up()
     {
         // Given no router on the path
-        var connector = new SocketBusConnector(SocketBusFixture.NewSocketPath(), _bus.Catalogs, BusLiveness.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(SocketBusFixture.NewSocketPath(), _bus.Catalogs, BusLiveness.Default, BusReconnection.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
+        using var giveUp = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 
-        // When / Then
-        await Assert.ThrowsAnyAsync<SocketException>(
-            () => BusClient.ConnectAsync(connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken));
+        // When the caller waits, then gives up
+        var connecting = BusClient.ConnectAsync(connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, giveUp.Token);
+        _bus.Time.Advance(TimeSpan.FromSeconds(30));
+        var stillWaiting = !connecting.IsCompleted;
+        await giveUp.CancelAsync();
+
+        // Then
+        Assert.True(stillWaiting);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);
     }
 
     #endregion
@@ -241,7 +247,7 @@ public sealed class SocketBusTests : IAsyncLifetime
         await router.StartAsync(TestContext.Current.CancellationToken);
 
         // Then clients connect to the new router
-        var connector = new SocketBusConnector(path, _bus.Catalogs, BusLiveness.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(path, _bus.Catalogs, BusLiveness.Default, BusReconnection.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
         await using var client = await BusClient.ConnectAsync(connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         await client.FlushAsync(TestContext.Current.CancellationToken);
     }

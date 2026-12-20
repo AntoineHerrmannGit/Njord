@@ -1,6 +1,10 @@
+using System.Buffers;
+using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Njord.Bus;
+using Njord.Bus.Frames;
 using Njord.Bus.Protocol;
+using Njord.Bus.Routing;
 using Njord.Bus.Sockets;
 using Njord.Bus.Topics;
 using Njord.Contracts.MarketData;
@@ -30,8 +34,8 @@ public sealed class FrozenProcessTests : IAsyncLifetime
     /// <summary>Time of the Host: it watches its processes as it passes.</summary>
     private readonly ManualTimeProvider _hostTime = new();
 
-    /// <summary>Time of the processes, which never passes: they send no heartbeat, as if frozen.</summary>
-    private readonly ManualTimeProvider _frozenTime = new();
+    /// <summary>Time of the strategy, which never passes: it is connected only after the Host time advanced.</summary>
+    private readonly ManualTimeProvider _strategyTime = new();
 
     private readonly List<BusClient> _processes = [];
     private SocketBusRouter _host = null!;
@@ -45,10 +49,8 @@ public sealed class FrozenProcessTests : IAsyncLifetime
     [Fact]
     public async Task Frozen_pricing_process_is_dropped_after_a_minute_and_callers_learn_it_at_once()
     {
-        // Given the pricing service, whose process then freezes
-        var pricing = await StartFrozenProcessAsync();
-        pricing.Respond<QuoteUpdate, QuoteUpdate>(new TopicPattern("pricing.fair-value"), (quote, _, _) => ValueTask.FromResult(quote));
-        await pricing.FlushAsync(TestContext.Current.CancellationToken);
+        // Given the pricing service, whose process freezes right after it declared its responder
+        using var pricing = await StartPricingThatFreezesAsync();
 
         // When a minute passes without a sign of life from it
         for (var second = 0; second < 65; second += 5)
@@ -57,7 +59,7 @@ public sealed class FrozenProcessTests : IAsyncLifetime
         }
 
         // Then a strategy asking for a fair value learns at once that nobody answers, once the Host dropped it
-        var strategy = await StartFrozenProcessAsync();
+        var strategy = await StartStrategyAsync();
         var question = new QuoteUpdate(new InstrumentId(1842), _morning, Price.FromDecimal(1m), Quantity.FromDecimal(1m), Price.FromDecimal(2m), Quantity.FromDecimal(1m));
         RequestResult<QuoteUpdate> answer;
         var attempts = 0;
@@ -83,9 +85,51 @@ public sealed class FrozenProcessTests : IAsyncLifetime
         File.Delete(_socketPath);
     }
 
-    private async Task<BusClient> StartFrozenProcessAsync()
+    /// <summary>
+    /// A process truly frozen: it says hello and declares its responder, then never sends nor reads anything again,
+    /// and never reconnects.
+    /// </summary>
+    private async Task<Socket> StartPricingThatFreezesAsync()
     {
-        var connector = new SocketBusConnector(_socketPath, _catalogs, _oneMinute, _frozenTime, NullLogger<SocketBusConnector>.Instance);
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        await socket.ConnectAsync(new UnixDomainSocketEndPoint(_socketPath), TestContext.Current.CancellationToken);
+        var route = new SubscriptionRoute(1, new TopicPattern("pricing.fair-value"), MessageKind.Request, QuoteUpdate.MessageType);
+        foreach (var message in new[] { TransportMessage.Hello(TransportCodec.ProtocolVersion, TimeSpan.FromMinutes(1), _catalogs), TransportMessage.Subscribe(route) })
+        {
+            var bytes = new byte[TransportCodec.GetSize(message)];
+            TransportCodec.Write(bytes, message);
+            await socket.SendAsync(bytes, TestContext.Current.CancellationToken);
+        }
+
+        // It freezes once welcomed: from then on the Host watches it.
+        await ReceiveWelcomeAsync(socket);
+        return socket;
+    }
+
+    private static async Task ReceiveWelcomeAsync(Socket socket)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        patience.CancelAfter(_patience);
+        var received = Array.Empty<byte>();
+        var chunk = new byte[256];
+        while (true)
+        {
+            var buffer = new ReadOnlySequence<byte>(received);
+            if (TransportCodec.TryRead(ref buffer, out var message))
+            {
+                Assert.Equal(TransportOpcode.Welcome, message.Opcode);
+                return;
+            }
+
+            var count = await socket.ReceiveAsync(chunk, patience.Token);
+            Assert.NotEqual(0, count);
+            received = [.. received, .. chunk.AsSpan(0, count)];
+        }
+    }
+
+    private async Task<BusClient> StartStrategyAsync()
+    {
+        var connector = new SocketBusConnector(_socketPath, _catalogs, _oneMinute, BusReconnection.Default, _strategyTime, NullLogger<SocketBusConnector>.Instance);
         var process = await BusClient.ConnectAsync(connector, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _processes.Add(process);
         return process;

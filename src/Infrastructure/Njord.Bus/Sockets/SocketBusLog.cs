@@ -23,7 +23,7 @@ internal static partial class SocketBusLog
     [LoggerMessage(EventId = 2006, Level = LogLevel.Error, Message = "Bus router stopped accepting clients on '{SocketPath}'.")]
     public static partial void AcceptFailed(ILogger logger, string socketPath, Exception exception);
 
-    [LoggerMessage(EventId = 2007, Level = LogLevel.Error, Message = "Lost the connection to the bus router on '{SocketPath}'.")]
+    [LoggerMessage(EventId = 2007, Level = LogLevel.Warning, Message = "Lost the connection to the bus router on '{SocketPath}': reconnecting.")]
     public static partial void RouterLost(ILogger logger, string socketPath, Exception? exception);
 
     [LoggerMessage(EventId = 2008, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} refused: {Reason}")]
@@ -31,4 +31,13 @@ internal static partial class SocketBusLog
 
     [LoggerMessage(EventId = 2009, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} said no hello within {Timeout}: disconnected")]
     public static partial void ClientSilent(ILogger logger, long clientNumber, TimeSpan timeout);
+
+    [LoggerMessage(EventId = 2010, Level = LogLevel.Information, Message = "No bus router on '{SocketPath}' yet: waiting for it.")]
+    public static partial void WaitingForRouter(ILogger logger, string socketPath, Exception exception);
+
+    [LoggerMessage(EventId = 2011, Level = LogLevel.Information, Message = "Reconnected to the bus router on '{SocketPath}' after {Outage}, at attempt {Attempts}.")]
+    public static partial void Reconnected(ILogger logger, string socketPath, TimeSpan outage, int attempts);
+
+    [LoggerMessage(EventId = 2012, Level = LogLevel.Critical, Message = "The bus router on '{SocketPath}' refused this process at reconnection, which no longer retries: {Reason}")]
+    public static partial void ReconnectionRefused(ILogger logger, string socketPath, string reason);
 }

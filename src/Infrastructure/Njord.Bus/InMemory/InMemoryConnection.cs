@@ -16,6 +16,21 @@ internal sealed class InMemoryConnection : IBusConnection
         _receiver = receiver;
     }
 
+    /// <summary>Never raised: a connection in memory is never lost.</summary>
+    public event EventHandler<BusConnectionStateChangedEventArgs>? StateChanged
+    {
+        add
+        {
+        }
+
+        remove
+        {
+        }
+    }
+
+    public BusConnectionState State
+        => _isClosed ? BusConnectionState.Closed : BusConnectionState.Connected;
+
     public ValueTask SendAsync(BusFrame frame, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(frame);

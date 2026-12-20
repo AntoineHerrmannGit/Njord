@@ -57,10 +57,22 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(logger);
         var client = new BusClient(clock, timeProvider, logger);
         client._connection = await connector.ConnectAsync(client, cancellationToken).ConfigureAwait(false);
+        client._connection.StateChanged += client.OnConnectionStateChanged;
         var inbox = new SubscriptionRoute(InboxSubscriptionId, TopicPattern.Exactly(client._inbox), MessageKind.Reply, MessageTypeId.None);
         client._connection.Subscribe(inbox);
         return client;
     }
+
+    /// <inheritdoc/>
+    public event EventHandler<BusConnectionStateChangedEventArgs>? ConnectionStateChanged;
+
+    /// <inheritdoc/>
+    public BusConnectionState ConnectionState
+        => _connection.State;
+
+    /// <summary>Relays the changes of the connection as changes of this client.</summary>
+    private void OnConnectionStateChanged(object? sender, BusConnectionStateChangedEventArgs change)
+        => ConnectionStateChanged?.Invoke(this, change);
 
     /// <inheritdoc/>
     public ValueTask FlushAsync(CancellationToken cancellationToken)
@@ -282,6 +294,7 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     {
         await StopSubscriptionsAsync([.. _subscriptions.Keys]).ConfigureAwait(false);
         await _connection.DisposeAsync().ConfigureAwait(false);
+        _connection.StateChanged -= OnConnectionStateChanged;
 
         foreach (var pending in _pendingReplies.Values)
         {
