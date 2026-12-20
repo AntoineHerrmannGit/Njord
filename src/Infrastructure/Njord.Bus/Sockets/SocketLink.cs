@@ -8,12 +8,15 @@ namespace Njord.Bus.Sockets;
 /// Both directions of a bus socket. A reading loop cuts the incoming bytes into messages for a handler; a writing
 /// loop drains a queue of outgoing messages into the socket and flushes only when the queue is empty, so that a burst
 /// leaves in a few system calls while a lone message leaves at once. Enqueuing never blocks: the queue is unbounded
-/// for now (docs/04-protocole-bus.md §9).
+/// for now (docs/04-protocole-bus.md §9). Once the handshake is done, the link watches the other end: it sends
+/// heartbeats when silent and closes when the other end stays silent too long; heartbeats never reach the handler.
+/// The handler learns of the closing from the reading loop, never while it handles a message.
 /// </summary>
 internal sealed class SocketLink : IAsyncDisposable
 {
     private static readonly TimeSpan _drainTimeout = TimeSpan.FromSeconds(2);
 
+    private readonly TimeProvider _timeProvider;
     private readonly NetworkStream _stream;
     private readonly PipeReader _reader;
     private readonly PipeWriter _writer;
@@ -22,14 +25,16 @@ internal sealed class SocketLink : IAsyncDisposable
 
     private readonly CancellationTokenSource _stopping = new();
     private readonly Lazy<Task> _disposal;
-    private ITransportMessageHandler? _handler;
     private Task _reading = Task.CompletedTask;
     private Task _writing = Task.CompletedTask;
+    private PeerLiveness? _liveness;
+    private Exception? _failure;
     private int _isClosed;
 
-    /// <summary>Takes ownership of a connected socket.</summary>
-    public SocketLink(Socket socket)
+    /// <summary>Takes ownership of a connected socket; <paramref name="timeProvider"/> paces the heartbeats.</summary>
+    public SocketLink(Socket socket, TimeProvider timeProvider)
     {
+        _timeProvider = timeProvider;
         _stream = new NetworkStream(socket, ownsSocket: true);
         _reader = PipeReader.Create(_stream, new StreamPipeReaderOptions(leaveOpen: true));
         _writer = PipeWriter.Create(_stream, new StreamPipeWriterOptions(leaveOpen: true));
@@ -39,14 +44,29 @@ internal sealed class SocketLink : IAsyncDisposable
     /// <summary>Starts both loops; <paramref name="handler"/> receives the incoming messages.</summary>
     public void Start(ITransportMessageHandler handler)
     {
-        _handler = handler;
         _reading = Task.Run(() => ReadAsync(handler));
         _writing = Task.Run(WriteAsync);
     }
 
     /// <summary>Queues <paramref name="message"/> for sending; false when the link is closed.</summary>
     public bool TryEnqueue(TransportMessage message)
-        => _outgoing.Writer.TryWrite(message);
+    {
+        Volatile.Read(ref _liveness)?.OnSent();
+        return _outgoing.Writer.TryWrite(message);
+    }
+
+    /// <summary>
+    /// Starts watching the other end, once the handshake is done: heartbeat after <paramref name="heartbeatInterval"/>
+    /// without sending, closing with a <see cref="TimeoutException"/> after <paramref name="peerDeadAfter"/> without
+    /// receiving.
+    /// </summary>
+    public void WatchPeer(TimeSpan heartbeatInterval, TimeSpan peerDeadAfter)
+    {
+        var liveness = new PeerLiveness(
+            _timeProvider, heartbeatInterval, peerDeadAfter, () => _outgoing.Writer.TryWrite(TransportMessage.Heartbeat()), Close);
+        Volatile.Write(ref _liveness, liveness);
+        liveness.Start();
+    }
 
     /// <summary>Sends what is still queued, within a short delay, then closes the socket. May be called several times.</summary>
     public ValueTask DisposeAsync()
@@ -54,6 +74,7 @@ internal sealed class SocketLink : IAsyncDisposable
 
     private async Task DisposeOnceAsync()
     {
+        Volatile.Read(ref _liveness)?.Dispose();
         _outgoing.Writer.TryComplete();
         try
         {
@@ -91,9 +112,13 @@ internal sealed class SocketLink : IAsyncDisposable
             {
                 var result = await _reader.ReadAsync(_stopping.Token).ConfigureAwait(false);
                 var buffer = result.Buffer;
+                Volatile.Read(ref _liveness)?.OnReceived();
                 while (TransportCodec.TryRead(ref buffer, out var message))
                 {
-                    handler.Handle(message);
+                    if (message.Opcode != TransportOpcode.Heartbeat)
+                    {
+                        handler.Handle(message);
+                    }
                 }
 
                 _reader.AdvanceTo(buffer.Start, buffer.End);
@@ -113,6 +138,7 @@ internal sealed class SocketLink : IAsyncDisposable
         }
 
         Close(failure);
+        handler.OnClosed(Volatile.Read(ref _failure));
     }
 
     private async Task WriteAsync()
@@ -153,7 +179,7 @@ internal sealed class SocketLink : IAsyncDisposable
         }
     }
 
-    /// <summary>Stops both loops and tells the handler, once.</summary>
+    /// <summary>Stops both loops, once; the reading loop then tells the handler why the link closed.</summary>
     private void Close(Exception? failure)
     {
         if (Interlocked.Exchange(ref _isClosed, 1) == 1)
@@ -161,8 +187,8 @@ internal sealed class SocketLink : IAsyncDisposable
             return;
         }
 
+        Volatile.Write(ref _failure, failure);
         _outgoing.Writer.TryComplete();
         _stopping.Cancel();
-        _handler?.OnClosed(failure);
     }
 }

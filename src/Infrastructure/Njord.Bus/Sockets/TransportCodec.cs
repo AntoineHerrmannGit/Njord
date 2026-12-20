@@ -17,7 +17,7 @@ public static class TransportCodec
     public const int MaximumMessageSize = 16 * 1024 * 1024;
 
     /// <summary>Version of this socket protocol, checked by the handshake: messages, layouts and opcodes.</summary>
-    public const ushort ProtocolVersion = 1;
+    public const ushort ProtocolVersion = 2;
 
     private const int LengthSize = BusSize.FourBytes;
     private const int OpcodeSize = BusSize.OneByte;
@@ -63,6 +63,7 @@ public static class TransportCodec
             case TransportOpcode.Hello:
                 var catalogs = message.Catalogs!.Catalogs;
                 writer.WriteUInt16(message.ProtocolVersion);
+                writer.WriteUInt32(ToMilliseconds(message.DeadAfter));
                 writer.WriteCount(catalogs.Count);
                 foreach (var catalog in catalogs)
                 {
@@ -72,9 +73,12 @@ public static class TransportCodec
 
                 break;
             case TransportOpcode.Welcome:
+                writer.WriteUInt32(ToMilliseconds(message.DeadAfter));
                 break;
             case TransportOpcode.Rejected:
                 writer.WriteString(message.Reason!);
+                break;
+            case TransportOpcode.Heartbeat:
                 break;
             default:
                 throw new InvalidOperationException($"Unknown opcode {message.Opcode}.");
@@ -138,7 +142,7 @@ public static class TransportCodec
             case TransportOpcode.Flushed:
                 return BusSize.EightBytes;
             case TransportOpcode.Hello:
-                var size = BusSize.TwoBytes + BusSize.Count;
+                var size = BusSize.TwoBytes + BusSize.FourBytes + BusSize.Count;
                 foreach (var catalog in message.Catalogs!.Catalogs)
                 {
                     size += BusSize.OfString(catalog.Name) + BusSize.EightBytes;
@@ -146,9 +150,11 @@ public static class TransportCodec
 
                 return size;
             case TransportOpcode.Welcome:
-                return 0;
+                return BusSize.FourBytes;
             case TransportOpcode.Rejected:
                 return BusSize.OfString(message.Reason!);
+            case TransportOpcode.Heartbeat:
+                return 0;
             default:
                 throw new InvalidOperationException($"Unknown opcode {message.Opcode}.");
         }
@@ -177,12 +183,16 @@ public static class TransportCodec
             case TransportOpcode.Hello:
                 return ReadHello(ref reader);
             case TransportOpcode.Welcome:
+                var routerDeadAfter = ReadDeadAfter(ref reader);
                 EnsureFullyRead(ref reader);
-                return TransportMessage.Welcome();
+                return TransportMessage.Welcome(routerDeadAfter);
             case TransportOpcode.Rejected:
                 var reason = reader.ReadString();
                 EnsureFullyRead(ref reader);
                 return TransportMessage.Rejected(reason);
+            case TransportOpcode.Heartbeat:
+                EnsureFullyRead(ref reader);
+                return TransportMessage.Heartbeat();
             default:
                 throw new InvalidDataException($"Unknown bus message opcode {(byte)opcode}.");
         }
@@ -212,7 +222,15 @@ public static class TransportCodec
 
     private static TransportMessage ReadHello(ref BusReader reader)
     {
+        // The version comes first and decides the layout of the rest: a hello of another version is refused by the
+        // router, which needs only its version to say why.
         var protocolVersion = reader.ReadUInt16();
+        if (protocolVersion != ProtocolVersion)
+        {
+            return TransportMessage.HelloOfOtherVersion(protocolVersion);
+        }
+
+        var clientDeadAfter = ReadDeadAfter(ref reader);
         var count = reader.ReadCount(BusSize.OfString(string.Empty) + BusSize.EightBytes);
         var catalogs = new List<BusCatalogIdentity>(count);
         for (var index = 0; index < count; index++)
@@ -224,12 +242,26 @@ public static class TransportCodec
         EnsureFullyRead(ref reader);
         try
         {
-            return TransportMessage.Hello(protocolVersion, BusCatalogSet.AsDeclared(catalogs));
+            return TransportMessage.Hello(protocolVersion, clientDeadAfter, BusCatalogSet.AsDeclared(catalogs));
         }
         catch (ArgumentException exception)
         {
             throw new InvalidDataException($"Invalid hello: {exception.Message}", exception);
         }
+    }
+
+    private static uint ToMilliseconds(TimeSpan delay)
+        => (uint)delay.TotalMilliseconds;
+
+    private static TimeSpan ReadDeadAfter(ref BusReader reader)
+    {
+        var milliseconds = reader.ReadUInt32();
+        if (milliseconds == 0)
+        {
+            throw new InvalidDataException("A connection cannot ask to be considered dead after no silence at all.");
+        }
+
+        return TimeSpan.FromMilliseconds(milliseconds);
     }
 
     private static long ReadLastInt64(ref BusReader reader)

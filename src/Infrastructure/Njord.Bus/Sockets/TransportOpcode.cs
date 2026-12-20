@@ -29,4 +29,7 @@ public enum TransportOpcode : byte
 
     /// <summary>Router to client: the connection is refused, with the reason; the router then closes it.</summary>
     Rejected = 9,
+
+    /// <summary>Either way: the sender is alive and had nothing else to send. Consumed by the link itself.</summary>
+    Heartbeat = 10,
 }

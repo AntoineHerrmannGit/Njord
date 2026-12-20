@@ -24,7 +24,12 @@ public readonly record struct TransportMessage
     /// <summary>The version of the socket protocol of a client saying hello; zero otherwise.</summary>
     public ushort ProtocolVersion { get; private init; }
 
-    /// <summary>The contracts of a client saying hello; null otherwise.</summary>
+    /// <summary>
+    /// The silence after which the sender of a hello or a welcome asks to be considered dead; zero otherwise.
+    /// </summary>
+    public TimeSpan DeadAfter { get; private init; }
+
+    /// <summary>The contracts of a client saying hello; null otherwise, and for a hello of another protocol version.</summary>
     public BusCatalogSet? Catalogs { get; private init; }
 
     /// <summary>Why the router refuses a connection; null otherwise.</summary>
@@ -63,16 +68,27 @@ public readonly record struct TransportMessage
     public static TransportMessage Flushed(long flushId)
         => new() { Opcode = TransportOpcode.Flushed, FlushId = flushId };
 
-    /// <summary>A client opens its connection with its protocol version and its contracts.</summary>
-    public static TransportMessage Hello(ushort protocolVersion, BusCatalogSet catalogs)
+    /// <summary>
+    /// A client opens its connection with its protocol version, the silence after which it asks to be considered
+    /// dead, and its contracts.
+    /// </summary>
+    public static TransportMessage Hello(ushort protocolVersion, TimeSpan deadAfter, BusCatalogSet catalogs)
     {
         ArgumentNullException.ThrowIfNull(catalogs);
-        return new TransportMessage { Opcode = TransportOpcode.Hello, ProtocolVersion = protocolVersion, Catalogs = catalogs };
+        return new TransportMessage { Opcode = TransportOpcode.Hello, ProtocolVersion = protocolVersion, DeadAfter = deadAfter, Catalogs = catalogs };
     }
 
-    /// <summary>The router accepts the connection.</summary>
-    public static TransportMessage Welcome()
-        => new() { Opcode = TransportOpcode.Welcome };
+    /// <summary>A hello in another version of the protocol: only its version can be read, the rest is ignored.</summary>
+    public static TransportMessage HelloOfOtherVersion(ushort protocolVersion)
+        => new() { Opcode = TransportOpcode.Hello, ProtocolVersion = protocolVersion };
+
+    /// <summary>The router accepts the connection, with the silence after which it asks to be considered dead.</summary>
+    public static TransportMessage Welcome(TimeSpan deadAfter)
+        => new() { Opcode = TransportOpcode.Welcome, DeadAfter = deadAfter };
+
+    /// <summary>The sender is alive and had nothing else to send.</summary>
+    public static TransportMessage Heartbeat()
+        => new() { Opcode = TransportOpcode.Heartbeat };
 
     /// <summary>The router refuses the connection.</summary>
     public static TransportMessage Rejected(string reason)

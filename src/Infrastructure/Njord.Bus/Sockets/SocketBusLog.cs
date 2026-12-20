@@ -28,4 +28,7 @@ internal static partial class SocketBusLog
 
     [LoggerMessage(EventId = 2008, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} refused: {Reason}")]
     public static partial void ClientRejected(ILogger logger, long clientNumber, string reason);
+
+    [LoggerMessage(EventId = 2009, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} said no hello within {Timeout}: disconnected")]
+    public static partial void ClientSilent(ILogger logger, long clientNumber, TimeSpan timeout);
 }

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 4 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix et poignée de main. La fiabilité suivra. |
+| **Statut** | Version 5 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main et heartbeats. La suite de la fiabilité suivra. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -188,9 +188,10 @@ Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
 | 4 | client → routeur | `Unsubscribe` | identifiant de l'abonnement (`int64`) |
 | 5 | client → routeur | `Flush` | identifiant (`int64`) |
 | 6 | routeur → client | `Flushed` | identifiant du `Flush` (`int64`) |
-| 7 | client → routeur | `Hello` : premier message obligatoire | version du protocole du socket (`uint16`), nombre de catalogues (`int32`), puis pour chacun : nom (chaîne) et empreinte (`uint64`) |
-| 8 | routeur → client | `Welcome` : connexion acceptée | aucun |
+| 7 | client → routeur | `Hello` : premier message obligatoire | version du protocole du socket (`uint16`) ; puis, dans la version 2 : silence après lequel le client demande à être considéré mort (`uint32`, millisecondes), nombre de catalogues (`int32`), et pour chacun : nom (chaîne) et empreinte (`uint64`) |
+| 8 | routeur → client | `Welcome` : connexion acceptée | silence après lequel le routeur demande à être considéré mort (`uint32`, millisecondes) |
 | 9 | routeur → client | `Rejected` : connexion refusée, puis fermée | raison (chaîne) |
+| 10 | les deux sens | `Heartbeat` : l'émetteur est vivant | aucun |
 
 - Le routeur traite les messages d'un client un par un, dans l'ordre d'arrivée. Un abonnement est donc actif pour tout ce que ce client envoie ensuite ; `Flush` / `Flushed` permet d'attendre que le routeur ait tout traité (`IMessageBus.FlushAsync`), par exemple avant qu'un service s'annonce prêt.
 - Une trame qui correspond à plusieurs abonnements d'un même client lui est envoyée une fois par abonnement.
@@ -200,7 +201,7 @@ Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
 
 - Chaque connexion a une **file d'envoi** et deux boucles : la lecture découpe les messages avec `System.IO.Pipelines` ; l'écriture vide la file puis ne vide le tampon du socket que lorsque la file est vide. Sous charge, des centaines de messages partent en un seul appel système ; au calme, chaque message part aussitôt.
 - Envoyer ne bloque jamais : un client lent ne ralentit ni le routeur ni les autres clients. La file d'envoi est **non bornée pour le moment** ; une borne sera ajoutée avec la fiabilité.
-- Si le routeur s'arrête, le client le journalise et tout envoi échoue par une `IOException` explicite ; la reconnexion viendra avec la fiabilité.
+- Si le routeur s'arrête, ou se fige (§9.6), le client le journalise et tout envoi échoue par une `IOException` explicite ; la reconnexion viendra avec la fiabilité.
 
 ### 9.4 Arrêt propre d'un client
 
@@ -213,18 +214,36 @@ Un client qui s'arrête (`BusClient.DisposeAsync`), ou qui abandonne un seul abo
 
 Un gestionnaire encore en cours peut donc toujours envoyer sa réponse. Si le routeur est déjà perdu, une réponse impossible à envoyer est journalisée, sans interrompre l'arrêt.
 
----
-
 ### 9.5 Poignée de main
 
-- Le premier message d'un client est obligatoirement `Hello`. Il porte la version du protocole du socket (`TransportCodec.ProtocolVersion`, 1 aujourd'hui) et les **catalogues** du processus (`BusCatalogSet`) : l'identité de chaque assembly de contrats qu'il utilise, le catalogue du protocole du bus (`Njord.Bus`) étant toujours inclus.
+- Le premier message d'un client est obligatoirement `Hello`. Il porte la version du protocole du socket (`TransportCodec.ProtocolVersion`, 2 aujourd'hui), le silence après lequel le client demande à être considéré mort (§9.6) et les **catalogues** du processus (`BusCatalogSet`) : l'identité de chaque assembly de contrats qu'il utilise, le catalogue du protocole du bus (`Njord.Bus`) étant toujours inclus.
 - Le routeur compare avec les siens : **même version et exactement les mêmes catalogues**, même nom et même empreinte. Sinon il répond `Rejected` avec la raison (catalogue qui diffère, qui manque au processus, ou inconnu du routeur ; version du protocole) puis ferme la connexion, et continue de servir les autres processus. Côté client, `ConnectAsync` lève une `BusHandshakeException` qui porte cette raison.
-- Un client qui envoie autre chose avant `Hello` est déconnecté sans réponse. Un routeur qui ne répond pas en 5 secondes fait échouer la connexion.
+- La version vient en premier et décide de la suite du message : d'une version à l'autre, seul ce premier champ est garanti. Le routeur peut donc toujours refuser un client d'une autre version en disant pourquoi.
+- Un client qui envoie autre chose avant `Hello` est déconnecté sans réponse ; un client qui n'envoie rien est déconnecté passé le délai de poignée de main (5 secondes par défaut), avec un journal. Un routeur qui ne répond pas dans ce délai fait échouer la connexion.
 - Les clients internes au processus du routeur (services du Host) passent par `SocketBusRouter.LocalConnector`, sans socket ni poignée de main : ils sont construits avec le routeur.
+
+---
+
+### 9.6 Vivacité : heartbeats et processus morts
+
+Un processus figé (interblocage, boucle sans fin, machine saturée) garde son socket ouvert : sans signe de vie, le routeur continuerait de lui router des requêtes et chaque appelant attendrait tout son délai. Chaque bout surveille donc l'autre, une fois la poignée de main faite (`BusLiveness`) :
+
+| Réglage | Défaut | Rôle |
+|---|---|---|
+| `HeartbeatInterval` | 5 s | Un bout qui n'a rien envoyé pendant cet intervalle envoie un `Heartbeat`. C'est aussi la période de vérification. Une connexion chargée n'en envoie aucun. |
+| `DeadAfter` | 1 min | Silence après lequel ce processus demande à être considéré mort, annoncé à l'autre bout dans `Hello` ou `Welcome`. |
+| `DeadAfterUnderDebugger` | 30 min | Remplace `DeadAfter` quand un débogueur est attaché à la connexion : un processus arrêté sur un point d'arrêt n'est pas coupé. |
+| `HandshakeTimeout` | 5 s | Attente maximale de la poignée de main, des deux côtés. |
+
+- Chaque bout applique le délai que **l'autre** a annoncé : le routeur tolère longtemps un client débogué, un client tolère longtemps un Host débogué.
+- Tout ce qui arrive compte comme signe de vie, pas seulement les heartbeats, qui sont consommés par le lien sans atteindre la session.
+- Un bout resté silencieux plus longtemps que son délai est déclaré mort à la vérification suivante, donc entre `DeadAfter` et `DeadAfter + HeartbeatInterval` : la connexion est fermée par une `TimeoutException`. Côté routeur, ses abonnements sont retirés et ses commandes vont aux autres gestionnaires ; côté client, tout envoi échoue par une `IOException`.
+- Un processus dont la propre vérification arrive très en retard (plus de deux intervalles) a été figé lui-même (point d'arrêt, veille, longue pause) : ce que l'autre bout a envoyé attend peut-être, non lu, dans le socket. Il recommence alors à compter le silence au lieu de couper la connexion.
+- Limite : le délai est annoncé à la connexion. Un débogueur attaché ensuite n'est pris en compte qu'à la connexion suivante (reconnexion, étape 5b).
+- Le Host règle ces délais dans la section `Njord:Bus` de sa configuration ; des délais incohérents (mort avant deux heartbeats, par exemple) l'empêchent de démarrer.
 
 ---
 
 ## 10. À venir
 
-- **Protocole de connexion** : heartbeats.
 - **Fiabilité** : reconnexion, borne des files d'envoi, tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.

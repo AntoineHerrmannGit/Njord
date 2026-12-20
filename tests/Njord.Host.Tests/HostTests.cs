@@ -90,6 +90,37 @@ public sealed class HostTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Liveness_of_the_bus_comes_from_the_configuration_with_defaults_for_the_rest()
+    {
+        // Given a Host whose configuration only changes the delay after which a process is dead
+        var builder = HostComposition.CreateBuilder([]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:DeadAfter", "00:02:00")]);
+        using var host = builder.Build();
+
+        // When
+        var liveness = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<BusOptions>>().Value.ToLiveness();
+
+        // Then
+        Assert.Equal(TimeSpan.FromMinutes(2), liveness.DeadAfter);
+        Assert.Equal(BusLiveness.Default.HeartbeatInterval, liveness.HeartbeatInterval);
+        Assert.Equal(BusLiveness.Default.HandshakeTimeout, liveness.HandshakeTimeout);
+    }
+
+    [Fact]
+    public void Inconsistent_liveness_in_the_configuration_stops_the_host_at_start()
+    {
+        // Given a Host whose processes would be dead before two heartbeats
+        var builder = HostComposition.CreateBuilder([]);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>($"{BusOptions.Section}:SocketPath", _socketPath),
+            new KeyValuePair<string, string?>($"{BusOptions.Section}:DeadAfter", "00:00:06")]);
+        using var host = builder.Build();
+
+        // Then
+        Assert.Throws<ArgumentException>(() => host.Services.GetRequiredService<SocketBusRouter>());
+    }
+
+    [Fact]
     public async Task Services_of_the_host_reach_the_router_without_the_socket()
     {
         // Given a running Host, and a process answering requests over the socket
@@ -144,7 +175,7 @@ public sealed class HostTests : IAsyncDisposable
 
     private async Task<BusClient> ConnectAsync(BusCatalogSet catalogs)
     {
-        var connector = new SocketBusConnector(_socketPath, catalogs, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, catalogs, BusLiveness.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
         return await BusClient.ConnectAsync(connector, new ReplayClock(new Timestamp(1)), TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
     }
 }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Njord.Bus.Frames;
 using Njord.Bus.Routing;
@@ -15,10 +16,8 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
     private readonly IFrameReceiver _receiver;
     private readonly string _socketPath;
     private readonly ILogger _logger;
-    private static readonly TimeSpan _handshakeTimeout = TimeSpan.FromSeconds(5);
-
     private readonly ConcurrentDictionary<long, TaskCompletionSource> _pendingFlushes = new();
-    private readonly TaskCompletionSource _welcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<TimeSpan> _welcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _lastFlushId;
     private volatile bool _isClosed;
     private volatile bool _isDisposing;
@@ -34,19 +33,25 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
     public void Start()
         => _link.Start(this);
 
-    /// <summary>Says hello with the contracts of the process and waits for the router to welcome it.</summary>
+    /// <summary>
+    /// Says hello with the contracts of the process and waits for the router to welcome it, then watches the
+    /// liveness of the router.
+    /// </summary>
     /// <exception cref="BusHandshakeException">The router refused the process, or did not answer.</exception>
-    public async Task GreetAsync(BusCatalogSet catalogs, CancellationToken cancellationToken)
+    public async Task GreetAsync(BusCatalogSet catalogs, BusLiveness liveness, TimeProvider timeProvider, CancellationToken cancellationToken)
     {
-        Enqueue(TransportMessage.Hello(TransportCodec.ProtocolVersion, catalogs));
+        Enqueue(TransportMessage.Hello(TransportCodec.ProtocolVersion, liveness.DeadAfterFor(Debugger.IsAttached), catalogs));
+        TimeSpan routerDeadAfter;
         try
         {
-            await _welcome.Task.WaitAsync(_handshakeTimeout, cancellationToken).ConfigureAwait(false);
+            routerDeadAfter = await _welcome.Task.WaitAsync(liveness.HandshakeTimeout, timeProvider, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException exception)
         {
-            throw new BusHandshakeException($"The socket '{_socketPath}' did not answer the bus handshake within {_handshakeTimeout}.", exception);
+            throw new BusHandshakeException($"The socket '{_socketPath}' did not answer the bus handshake within {liveness.HandshakeTimeout}.", exception);
         }
+
+        _link.WatchPeer(liveness.HeartbeatInterval, routerDeadAfter);
     }
 
     /// <exception cref="IOException">The connection to the router is lost.</exception>
@@ -106,7 +111,7 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
 
                 break;
             case TransportOpcode.Welcome:
-                _welcome.TrySetResult();
+                _welcome.TrySetResult(message.DeadAfter);
                 break;
             case TransportOpcode.Rejected:
                 _welcome.TrySetException(new BusHandshakeException(message.Reason!));

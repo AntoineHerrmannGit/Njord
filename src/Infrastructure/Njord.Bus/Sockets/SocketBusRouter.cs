@@ -15,6 +15,8 @@ public sealed class SocketBusRouter : IAsyncDisposable
 {
     private readonly BusRouter _router;
     private readonly BusCatalogSet _catalogs;
+    private readonly BusLiveness _liveness;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<SocketBusRouter> _logger;
     private readonly ConcurrentDictionary<RouterSession, byte> _sessions = new();
     private readonly CancellationTokenSource _stopping = new();
@@ -26,17 +28,26 @@ public sealed class SocketBusRouter : IAsyncDisposable
     /// <summary>Prepares a router listening on <paramref name="socketPath"/>.</summary>
     /// <param name="socketPath">Path of the socket, see <see cref="BusSocketPath"/>.</param>
     /// <param name="catalogs">The contracts of the installation: a process declaring other ones is refused.</param>
+    /// <param name="liveness">Heartbeats and delays after which a client, or the router, is considered dead.</param>
     /// <param name="clock">Timestamps the replies the router sends itself.</param>
+    /// <param name="timeProvider">Paces the heartbeats and the handshake timeout.</param>
     /// <param name="logger">Logs the clients connected and the failures.</param>
-    /// <exception cref="ArgumentException"><paramref name="socketPath"/> cannot address a Unix socket.</exception>
-    public SocketBusRouter(string socketPath, BusCatalogSet catalogs, IClock clock, ILogger<SocketBusRouter> logger)
+    /// <exception cref="ArgumentException"><paramref name="socketPath"/> cannot address a Unix socket, or the delays of
+    /// <paramref name="liveness"/> are inconsistent.</exception>
+    public SocketBusRouter(
+        string socketPath, BusCatalogSet catalogs, BusLiveness liveness, IClock clock, TimeProvider timeProvider, ILogger<SocketBusRouter> logger)
     {
         BusSocketPath.Validate(socketPath);
         ArgumentNullException.ThrowIfNull(catalogs);
+        ArgumentNullException.ThrowIfNull(liveness);
         ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
+        liveness.Validate();
         SocketPath = socketPath;
         _catalogs = catalogs;
+        _liveness = liveness;
+        _timeProvider = timeProvider;
         _router = new BusRouter(clock);
         LocalConnector = new InMemoryBusHub(_router);
         _logger = logger;
@@ -108,7 +119,8 @@ public sealed class SocketBusRouter : IAsyncDisposable
             {
                 var socket = await _listener!.AcceptAsync(_stopping.Token).ConfigureAwait(false);
                 var number = Interlocked.Increment(ref _lastClientNumber);
-                var session = new RouterSession(number, new SocketLink(socket), _router, _catalogs, Release, _logger);
+                var session = new RouterSession(
+                    number, new SocketLink(socket, _timeProvider), _router, _catalogs, _liveness, _timeProvider, Release, _logger);
                 _sessions[session] = 0;
                 SocketBusLog.ClientConnected(_logger, number);
                 session.Start();
