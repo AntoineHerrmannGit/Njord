@@ -145,6 +145,7 @@ Une trame est une enveloppe suivie du contenu (§2). Le routeur ne lit que l'env
 | Réponse | La boîte privée de l'émetteur, qui la rapproche de sa commande ou requête par l'identifiant corrélé. |
 
 - **Ordre** : garanti par producteur et par sujet.
+- **Recherche des destinataires** : le routeur range les abonnements dans un arbre par segment de sujet, un arbre par nature et type de message (plus un pour les abonnements à tout type). Chaque nœud a ses enfants exacts, un enfant `*` et la liste des abonnements `>` qui s'y arrêtent. Router un message coûte une recherche par segment du sujet, quel que soit le nombre d'abonnements, sans verrou ni allocation. Un changement d'abonnements, rare, reconstruit l'arbre et le publie d'un coup.
 - **Livraison aux abonnés lents** : chaque abonnement a sa propre file. En mode `EveryMessage`, il reçoit tout, dans l'ordre (événements métier). En mode `LatestPerTopic`, seul le dernier message de chaque sujet en attente est conservé (flux d'affichage) ; les sujets restent servis dans l'ordre où ils sont devenus en attente.
 
 ### 8.1 Messages du protocole (plage 1–99)

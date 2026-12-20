@@ -7,8 +7,11 @@ namespace Njord.Bus.Topics;
 /// </summary>
 public sealed class TopicPattern : IEquatable<TopicPattern>
 {
-    private const string AnySegment = "*";
-    private const string AnyRemainder = ">";
+    /// <summary>The wildcard segment that matches exactly one segment.</summary>
+    internal const string AnySegment = "*";
+
+    /// <summary>The wildcard last segment that matches one or more remaining segments.</summary>
+    internal const string AnyRemainder = ">";
 
     private readonly string _text;
     private readonly string[] _segments;
@@ -37,6 +40,10 @@ public sealed class TopicPattern : IEquatable<TopicPattern>
     /// <summary>True when the pattern has no wildcard.</summary>
     public bool IsExact
         => !_segments.Contains(AnySegment) && !_segments.Contains(AnyRemainder);
+
+    /// <summary>The segments of the pattern, wildcards included, for the routing tree.</summary>
+    internal ReadOnlySpan<string> Segments
+        => _segments;
 
     /// <summary>True when <paramref name="topic"/> belongs to the family. Does not allocate.</summary>
     public bool Matches(BusTopic topic)
