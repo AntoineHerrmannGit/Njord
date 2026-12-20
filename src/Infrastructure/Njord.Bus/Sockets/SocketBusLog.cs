@@ -25,4 +25,7 @@ internal static partial class SocketBusLog
 
     [LoggerMessage(EventId = 2007, Level = LogLevel.Error, Message = "Lost the connection to the bus router on '{SocketPath}'.")]
     public static partial void RouterLost(ILogger logger, string socketPath, Exception? exception);
+
+    [LoggerMessage(EventId = 2008, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} refused: {Reason}")]
+    public static partial void ClientRejected(ILogger logger, long clientNumber, string reason);
 }

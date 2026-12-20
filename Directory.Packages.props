@@ -13,6 +13,7 @@
   </ItemGroup>
   <!-- Microsoft.Extensions (docs/02-architecture.md §14): hosting, DI, configuration, logging, never on the hot path. -->
   <ItemGroup>
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
   </ItemGroup>
   <!-- Test-only packages (never shipped). -->

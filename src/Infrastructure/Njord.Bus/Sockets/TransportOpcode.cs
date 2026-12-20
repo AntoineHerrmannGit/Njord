@@ -20,4 +20,13 @@ public enum TransportOpcode : byte
 
     /// <summary>Router to client: everything sent before the flush of the same identifier is processed.</summary>
     Flushed = 6,
+
+    /// <summary>Client to router: the first message of a connection, with the protocol version and the contracts.</summary>
+    Hello = 7,
+
+    /// <summary>Router to client: the connection is accepted.</summary>
+    Welcome = 8,
+
+    /// <summary>Router to client: the connection is refused, with the reason; the router then closes it.</summary>
+    Rejected = 9,
 }

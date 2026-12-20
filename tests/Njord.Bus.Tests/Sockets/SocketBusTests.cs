@@ -208,7 +208,7 @@ public sealed class SocketBusTests : IAsyncLifetime
     public async Task Connecting_without_a_router_fails()
     {
         // Given no router on the path
-        var connector = new SocketBusConnector(SocketBusFixture.NewSocketPath(), NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(SocketBusFixture.NewSocketPath(), _bus.Catalogs, NullLogger<SocketBusConnector>.Instance);
 
         // When / Then
         await Assert.ThrowsAnyAsync<SocketException>(
@@ -223,7 +223,7 @@ public sealed class SocketBusTests : IAsyncLifetime
     public async Task Second_router_on_the_same_path_is_refused()
     {
         // Given the running router of the fixture
-        await using var second = new SocketBusRouter(_bus.SocketPath, _bus.Clock, NullLogger<SocketBusRouter>.Instance);
+        await using var second = new SocketBusRouter(_bus.SocketPath, _bus.Catalogs, _bus.Clock, NullLogger<SocketBusRouter>.Instance);
 
         // When / Then
         await Assert.ThrowsAsync<InvalidOperationException>(() => second.StartAsync(TestContext.Current.CancellationToken));
@@ -235,13 +235,13 @@ public sealed class SocketBusTests : IAsyncLifetime
         // Given a file left on the socket path, nobody listening behind it, as a crashed router leaves it
         var path = SocketBusFixture.NewSocketPath();
         await File.WriteAllBytesAsync(path, [], TestContext.Current.CancellationToken);
-        await using var router = new SocketBusRouter(path, _bus.Clock, NullLogger<SocketBusRouter>.Instance);
+        await using var router = new SocketBusRouter(path, _bus.Catalogs, _bus.Clock, NullLogger<SocketBusRouter>.Instance);
 
         // When
         await router.StartAsync(TestContext.Current.CancellationToken);
 
         // Then clients connect to the new router
-        var connector = new SocketBusConnector(path, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(path, _bus.Catalogs, NullLogger<SocketBusConnector>.Instance);
         await using var client = await BusClient.ConnectAsync(connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         await client.FlushAsync(TestContext.Current.CancellationToken);
     }

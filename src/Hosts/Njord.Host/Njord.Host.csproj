@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Host process (docs/02-architecture.md §2): shared services and the router of the bus, to which every process
+       connects. Composes the concrete implementations; never referenced by another project. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Njord.Host</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Core\Njord.Contracts\Njord.Contracts.csproj" />
+    <ProjectReference Include="..\..\Infrastructure\Njord.Bus\Njord.Bus.csproj" />
+    <ProjectReference Include="..\..\Infrastructure\Njord.Platform\Njord.Platform.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

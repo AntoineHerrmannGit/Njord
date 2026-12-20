@@ -24,6 +24,9 @@ internal static class CatalogEmitter
         code.AppendLine("    /// <summary>Hash of every message type and layout: two processes exchange messages only if their fingerprints match.</summary>");
         code.AppendLine($"    public const ulong Fingerprint = 0x{fingerprint}UL;");
         code.AppendLine();
+        code.AppendLine("    /// <summary>This catalog as declared to the bus at connection: the name of the assembly and the fingerprint.</summary>");
+        code.AppendLine($"    public static {KnownNames.Namespace}.BusCatalogIdentity Identity {{ get; }} = new(\"{namespaceName}\", Fingerprint);");
+        code.AppendLine();
         code.AppendLine("    /// <summary>Every message type, ordered by identifier.</summary>");
         code.AppendLine($"    public static global::System.Collections.Generic.IReadOnlyList<{KnownNames.Namespace}.BusContractDescription> Messages {{ get; }} =");
         code.AppendLine("    [");

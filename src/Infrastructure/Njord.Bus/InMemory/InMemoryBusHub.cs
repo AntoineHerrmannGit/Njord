@@ -18,6 +18,12 @@ public sealed class InMemoryBusHub : IBusConnector
         _router = new BusRouter(clock);
     }
 
+    /// <summary>Connects in-process clients to an existing router, the one of a socket router.</summary>
+    internal InMemoryBusHub(BusRouter router)
+    {
+        _router = router;
+    }
+
     /// <inheritdoc/>
     public ValueTask<IBusConnection> ConnectAsync(IFrameReceiver receiver, CancellationToken cancellationToken)
     {

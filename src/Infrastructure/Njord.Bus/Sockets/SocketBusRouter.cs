@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
+using Njord.Bus.InMemory;
 using Njord.Bus.Routing;
 using Njord.Domain.Time;
 
@@ -13,6 +14,7 @@ namespace Njord.Bus.Sockets;
 public sealed class SocketBusRouter : IAsyncDisposable
 {
     private readonly BusRouter _router;
+    private readonly BusCatalogSet _catalogs;
     private readonly ILogger<SocketBusRouter> _logger;
     private readonly ConcurrentDictionary<RouterSession, byte> _sessions = new();
     private readonly CancellationTokenSource _stopping = new();
@@ -23,22 +25,32 @@ public sealed class SocketBusRouter : IAsyncDisposable
 
     /// <summary>Prepares a router listening on <paramref name="socketPath"/>.</summary>
     /// <param name="socketPath">Path of the socket, see <see cref="BusSocketPath"/>.</param>
+    /// <param name="catalogs">The contracts of the installation: a process declaring other ones is refused.</param>
     /// <param name="clock">Timestamps the replies the router sends itself.</param>
     /// <param name="logger">Logs the clients connected and the failures.</param>
     /// <exception cref="ArgumentException"><paramref name="socketPath"/> cannot address a Unix socket.</exception>
-    public SocketBusRouter(string socketPath, IClock clock, ILogger<SocketBusRouter> logger)
+    public SocketBusRouter(string socketPath, BusCatalogSet catalogs, IClock clock, ILogger<SocketBusRouter> logger)
     {
         BusSocketPath.Validate(socketPath);
+        ArgumentNullException.ThrowIfNull(catalogs);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(logger);
         SocketPath = socketPath;
+        _catalogs = catalogs;
         _router = new BusRouter(clock);
+        LocalConnector = new InMemoryBusHub(_router);
         _logger = logger;
         _disposal = new Lazy<Task>(DisposeOnceAsync);
     }
 
     /// <summary>The path the router listens on.</summary>
     public string SocketPath { get; }
+
+    /// <summary>
+    /// Connects the clients of the process that hosts the router: same routing and serialization as through the
+    /// socket, without the round trip through it, nor handshake since they are built with the router.
+    /// </summary>
+    public IBusConnector LocalConnector { get; }
 
     /// <summary>
     /// Starts listening. Removes the socket file left by a router that stopped abruptly, but never takes the place of
@@ -96,7 +108,7 @@ public sealed class SocketBusRouter : IAsyncDisposable
             {
                 var socket = await _listener!.AcceptAsync(_stopping.Token).ConfigureAwait(false);
                 var number = Interlocked.Increment(ref _lastClientNumber);
-                var session = new RouterSession(number, new SocketLink(socket), _router, Release, _logger);
+                var session = new RouterSession(number, new SocketLink(socket), _router, _catalogs, Release, _logger);
                 _sessions[session] = 0;
                 SocketBusLog.ClientConnected(_logger, number);
                 session.Start();

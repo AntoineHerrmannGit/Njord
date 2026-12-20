@@ -11,12 +11,15 @@ internal sealed class SocketBusFixture : IAsyncDisposable
 
     public SocketBusFixture()
     {
-        Router = new SocketBusRouter(SocketPath, Clock, NullLogger<SocketBusRouter>.Instance);
+        Router = new SocketBusRouter(SocketPath, Catalogs, Clock, NullLogger<SocketBusRouter>.Instance);
     }
 
     public ReplayClock Clock { get; } = new(Timestamp.FromDateTime(new DateTime(2026, 12, 18, 9, 0, 0, DateTimeKind.Utc)));
 
     public string SocketPath { get; } = NewSocketPath();
+
+    /// <summary>The contracts of these tests: their sample messages, and the bus protocol.</summary>
+    public BusCatalogSet Catalogs { get; } = new([BusContractCatalog.Identity]);
 
     public SocketBusRouter Router { get; }
 
@@ -29,7 +32,7 @@ internal sealed class SocketBusFixture : IAsyncDisposable
 
     public async Task<BusClient> ConnectAsync()
     {
-        var connector = new SocketBusConnector(SocketPath, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(SocketPath, Catalogs, NullLogger<SocketBusConnector>.Instance);
         var client = await BusClient.ConnectAsync(connector, Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _clients.Add(client);
         return client;
