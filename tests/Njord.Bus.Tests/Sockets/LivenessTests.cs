@@ -141,7 +141,7 @@ public sealed class LivenessTests : IAsyncLifetime
         listener.Bind(new UnixDomainSocketEndPoint(socketPath));
         listener.Listen();
         var frozenRouter = AnswerHelloThenFreezeAsync(listener);
-        var connector = new SocketBusConnector(socketPath, _bus.Catalogs, BusLiveness.Default, BusReconnection.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(socketPath, _bus.Catalogs, SocketBusSettings.Default, _bus.Time, NullLogger<SocketBusConnector>.Instance);
         await using var process = await BusClient.ConnectAsync(
             connector, _bus.Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         using var router = await frozenRouter;

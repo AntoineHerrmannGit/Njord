@@ -23,7 +23,10 @@ public sealed class HostRestartTests : IAsyncDisposable
 {
     private static readonly Timestamp _morning = Timestamp.FromDateTime(new DateTime(2026, 12, 18, 9, 30, 0, DateTimeKind.Utc));
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
-    private static readonly BusReconnection _fast = new() { InitialDelay = TimeSpan.FromMilliseconds(10), MaximumDelay = TimeSpan.FromMilliseconds(50) };
+    private static readonly SocketBusSettings _fast = new()
+    {
+        Reconnection = new BusReconnection { InitialDelay = TimeSpan.FromMilliseconds(10), MaximumDelay = TimeSpan.FromMilliseconds(50) },
+    };
 
     private readonly string _socketPath = Path.Combine(Path.GetTempPath(), $"njord-{Guid.NewGuid():N}"[..14] + ".sock");
     private readonly ReplayClock _clock = new(_morning);
@@ -117,7 +120,7 @@ public sealed class HostRestartTests : IAsyncDisposable
 
     private async Task<BusClient> StartProcessAsync()
     {
-        var connector = new SocketBusConnector(_socketPath, HostComposition.Catalogs, BusLiveness.Default, _fast, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, HostComposition.Catalogs, _fast, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
         var process = await BusClient.ConnectAsync(connector, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _processes.Add(process);
         return process;

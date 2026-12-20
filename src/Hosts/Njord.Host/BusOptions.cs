@@ -23,16 +23,31 @@ public sealed class BusOptions
     /// <summary>Longest wait for the handshake of a new connection; empty for the default.</summary>
     public TimeSpan? HandshakeTimeout { get; set; }
 
-    /// <summary>The liveness settings, defaults filled in for what is not configured.</summary>
-    public BusLiveness ToLiveness()
+    /// <summary>Most bytes waiting to be sent to one process before it is disconnected as too slow; empty for the default.</summary>
+    public long? MaximumQueueBytes { get; set; }
+
+    /// <summary>Most messages waiting to be sent to one process before it is disconnected as too slow; empty for the default.</summary>
+    public int? MaximumQueueMessages { get; set; }
+
+    /// <summary>The settings of the router, defaults filled in for what is not configured.</summary>
+    public SocketBusSettings ToSettings()
     {
-        var defaults = BusLiveness.Default;
-        return new BusLiveness
+        var liveness = BusLiveness.Default;
+        var limits = BusQueueLimits.Default;
+        return new SocketBusSettings
         {
-            HeartbeatInterval = HeartbeatInterval ?? defaults.HeartbeatInterval,
-            DeadAfter = DeadAfter ?? defaults.DeadAfter,
-            DeadAfterUnderDebugger = DeadAfterUnderDebugger ?? defaults.DeadAfterUnderDebugger,
-            HandshakeTimeout = HandshakeTimeout ?? defaults.HandshakeTimeout,
+            Liveness = new BusLiveness
+            {
+                HeartbeatInterval = HeartbeatInterval ?? liveness.HeartbeatInterval,
+                DeadAfter = DeadAfter ?? liveness.DeadAfter,
+                DeadAfterUnderDebugger = DeadAfterUnderDebugger ?? liveness.DeadAfterUnderDebugger,
+                HandshakeTimeout = HandshakeTimeout ?? liveness.HandshakeTimeout,
+            },
+            QueueLimits = new BusQueueLimits
+            {
+                MaximumBytes = MaximumQueueBytes ?? limits.MaximumBytes,
+                MaximumMessages = MaximumQueueMessages ?? limits.MaximumMessages,
+            },
         };
     }
 }

@@ -1,10 +1,7 @@
-using System.Buffers;
-using System.Net.Sockets;
 using Microsoft.Extensions.Logging.Abstractions;
 using Njord.Bus;
 using Njord.Bus.Frames;
 using Njord.Bus.Protocol;
-using Njord.Bus.Routing;
 using Njord.Bus.Sockets;
 using Njord.Bus.Topics;
 using Njord.Contracts.MarketData;
@@ -25,7 +22,10 @@ public sealed class FrozenProcessTests : IAsyncLifetime
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
     /// <summary>Dead after a minute, debugger or not, so that the story holds when the tests are debugged.</summary>
-    private static readonly BusLiveness _oneMinute = new() { DeadAfter = TimeSpan.FromMinutes(1), DeadAfterUnderDebugger = TimeSpan.FromMinutes(1) };
+    private static readonly SocketBusSettings _oneMinute = new()
+    {
+        Liveness = new BusLiveness { DeadAfter = TimeSpan.FromMinutes(1), DeadAfterUnderDebugger = TimeSpan.FromMinutes(1) },
+    };
 
     private readonly ReplayClock _clock = new(_morning);
     private readonly BusCatalogSet _catalogs = new([Njord.Contracts.BusContractCatalog.Identity]);
@@ -50,7 +50,8 @@ public sealed class FrozenProcessTests : IAsyncLifetime
     public async Task Frozen_pricing_process_is_dropped_after_a_minute_and_callers_learn_it_at_once()
     {
         // Given the pricing service, whose process freezes right after it declared its responder
-        using var pricing = await StartPricingThatFreezesAsync();
+        using var pricing = await FrozenProcess.JoinThenFreezeAsync(
+            _socketPath, _catalogs, new TopicPattern("pricing.fair-value"), MessageKind.Request, QuoteUpdate.MessageType);
 
         // When a minute passes without a sign of life from it
         for (var second = 0; second < 65; second += 5)
@@ -85,51 +86,9 @@ public sealed class FrozenProcessTests : IAsyncLifetime
         File.Delete(_socketPath);
     }
 
-    /// <summary>
-    /// A process truly frozen: it says hello and declares its responder, then never sends nor reads anything again,
-    /// and never reconnects.
-    /// </summary>
-    private async Task<Socket> StartPricingThatFreezesAsync()
-    {
-        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-        await socket.ConnectAsync(new UnixDomainSocketEndPoint(_socketPath), TestContext.Current.CancellationToken);
-        var route = new SubscriptionRoute(1, new TopicPattern("pricing.fair-value"), MessageKind.Request, QuoteUpdate.MessageType);
-        foreach (var message in new[] { TransportMessage.Hello(TransportCodec.ProtocolVersion, TimeSpan.FromMinutes(1), _catalogs), TransportMessage.Subscribe(route) })
-        {
-            var bytes = new byte[TransportCodec.GetSize(message)];
-            TransportCodec.Write(bytes, message);
-            await socket.SendAsync(bytes, TestContext.Current.CancellationToken);
-        }
-
-        // It freezes once welcomed: from then on the Host watches it.
-        await ReceiveWelcomeAsync(socket);
-        return socket;
-    }
-
-    private static async Task ReceiveWelcomeAsync(Socket socket)
-    {
-        using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        patience.CancelAfter(_patience);
-        var received = Array.Empty<byte>();
-        var chunk = new byte[256];
-        while (true)
-        {
-            var buffer = new ReadOnlySequence<byte>(received);
-            if (TransportCodec.TryRead(ref buffer, out var message))
-            {
-                Assert.Equal(TransportOpcode.Welcome, message.Opcode);
-                return;
-            }
-
-            var count = await socket.ReceiveAsync(chunk, patience.Token);
-            Assert.NotEqual(0, count);
-            received = [.. received, .. chunk.AsSpan(0, count)];
-        }
-    }
-
     private async Task<BusClient> StartStrategyAsync()
     {
-        var connector = new SocketBusConnector(_socketPath, _catalogs, _oneMinute, BusReconnection.Default, _strategyTime, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, _catalogs, _oneMinute, _strategyTime, NullLogger<SocketBusConnector>.Instance);
         var process = await BusClient.ConnectAsync(connector, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _processes.Add(process);
         return process;

@@ -11,7 +11,7 @@ internal sealed class SocketBusFixture : IAsyncDisposable
 
     public SocketBusFixture()
     {
-        Router = new SocketBusRouter(SocketPath, Catalogs, BusLiveness.Default, Clock, Time, NullLogger<SocketBusRouter>.Instance);
+        Router = new SocketBusRouter(SocketPath, Catalogs, SocketBusSettings.Default, Clock, Time, NullLogger<SocketBusRouter>.Instance);
     }
 
     public ReplayClock Clock { get; } = new(Timestamp.FromDateTime(new DateTime(2026, 12, 18, 9, 0, 0, DateTimeKind.Utc)));
@@ -35,7 +35,7 @@ internal sealed class SocketBusFixture : IAsyncDisposable
 
     public async Task<BusClient> ConnectAsync()
     {
-        var connector = new SocketBusConnector(SocketPath, Catalogs, BusLiveness.Default, BusReconnection.Default, Time, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(SocketPath, Catalogs, SocketBusSettings.Default, Time, NullLogger<SocketBusConnector>.Instance);
         var client = await BusClient.ConnectAsync(connector, Clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _clients.Add(client);
         return client;

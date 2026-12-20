@@ -30,7 +30,7 @@ public sealed class ProcessCommunicationTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        _host = new SocketBusRouter(_socketPath, _catalogs, BusLiveness.Default, _clock, TimeProvider.System, NullLogger<SocketBusRouter>.Instance);
+        _host = new SocketBusRouter(_socketPath, _catalogs, SocketBusSettings.Default, _clock, TimeProvider.System, NullLogger<SocketBusRouter>.Instance);
         await _host.StartAsync(TestContext.Current.CancellationToken);
     }
 
@@ -137,7 +137,7 @@ public sealed class ProcessCommunicationTests : IAsyncLifetime
 
     private async Task<BusClient> StartProcessAsync()
     {
-        var connector = new SocketBusConnector(_socketPath, _catalogs, BusLiveness.Default, BusReconnection.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, _catalogs, SocketBusSettings.Default, TimeProvider.System, NullLogger<SocketBusConnector>.Instance);
         var process = await BusClient.ConnectAsync(connector, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _processes.Add(process);
         return process;

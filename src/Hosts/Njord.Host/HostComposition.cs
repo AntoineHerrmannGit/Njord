@@ -29,7 +29,7 @@ public static class HostComposition
             return new SocketBusRouter(
                 SocketPathOf(options),
                 services.GetRequiredService<BusCatalogSet>(),
-                options.ToLiveness(),
+                options.ToSettings(),
                 services.GetRequiredService<IClock>(),
                 services.GetRequiredService<TimeProvider>(),
                 services.GetRequiredService<ILogger<SocketBusRouter>>());

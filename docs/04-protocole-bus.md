@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 6 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats et reconnexion automatique. La suite de la fiabilité suivra. |
+| **Statut** | Version 7 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique et files d'envoi bornées. La suite de la fiabilité suivra. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -200,7 +200,7 @@ Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
 ### 9.3 Écriture et lecture
 
 - Chaque connexion a une **file d'envoi** et deux boucles : la lecture découpe les messages avec `System.IO.Pipelines` ; l'écriture vide la file puis ne vide le tampon du socket que lorsque la file est vide. Sous charge, des centaines de messages partent en un seul appel système ; au calme, chaque message part aussitôt.
-- Envoyer ne bloque jamais : un client lent ne ralentit ni le routeur ni les autres clients. La file d'envoi est **non bornée pour le moment** ; une borne sera ajoutée avec la fiabilité.
+- Le routeur n'attend jamais un client : un client lent ne ralentit ni le routeur ni les autres clients. La file d'envoi de chaque connexion est **bornée** (§9.8).
 - Si le routeur s'arrête, ou se fige (§9.6), le client le journalise et se reconnecte seul (§9.7) ; entre-temps, tout envoi échoue par une `BusDisconnectedException` explicite.
 
 ### 9.4 Arrêt propre d'un client
@@ -254,8 +254,19 @@ Le Host peut redémarrer (plantage, mise à jour, fermeture par l'utilisateur) p
 - **État** : `IMessageBus.ConnectionState` (`Connected`, `Reconnecting`, `Refused`, `Closed`) et l'événement `ConnectionStateChanged`, par exemple pour afficher « En attente du Host » dans l'UI. Une connexion en mémoire est toujours `Connected` jusqu'à sa fermeture.
 - La poignée de main étant refaite à chaque reconnexion, le délai de vivacité annoncé (§9.6) tient compte d'un débogueur attaché entre-temps.
 
+### 9.8 Files d'envoi bornées
+
+Chaque bout d'une connexion a une file d'envoi bornée (`BusQueueLimits`, dans `SocketBusSettings`) : **64 Mio et 100 000 messages** par défaut, la file étant pleine dès que l'une des deux bornes est atteinte.
+
+- **Mesure** : la place d'un message est réservée quand il entre dans la file, et libérée une fois ses octets écrits dans le socket. L'écriture se fait par lots de 64 Kio au plus : le tampon d'écriture ne peut donc pas contourner la borne. Un message plus gros que la borne part quand il est seul dans la file.
+- **Messages de contrôle** (abonnements, flush, poignée de main, heartbeats) : toujours admis, car peu nombreux et petits.
+- **Côté routeur** : le routeur n'attend jamais un client, ce qui ralentirait tous les autres. Un client dont la file atteint la borne lit trop lentement : il est **déconnecté** aussitôt, sa file abandonnée, avec un journal (`ClientTooSlow`). Il se reconnecte seul (§9.7) ; le rattrapage des messages manqués viendra avec le rejeu (5d).
+- **Côté client** : un envoi (`PublishAsync`, `SendAsync`, `RequestAsync`, réponses comprises) **attend qu'il y ait de la place**, en respectant son `CancellationToken`. Un producteur trop rapide pour un routeur lent ou figé est ainsi ralenti au lieu de remplir la mémoire. Si la connexion est perdue pendant l'attente, l'envoi échoue par `BusDisconnectedException`, ou, si la place s'est libérée juste avant la perte, part dans la file et se perd avec elle, comme tout message déjà en file.
+- Le Host règle ses bornes dans la section `Njord:Bus` de sa configuration (`MaximumQueueBytes`, `MaximumQueueMessages`).
+- Limite : les files de distribution internes à un client (une par abonnement) ne sont pas encore bornées ; un gestionnaire lent y accumule les messages reçus.
+
 ---
 
 ## 10. À venir
 
-- **Fiabilité** : borne des files d'envoi, tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.
+- **Fiabilité** : tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.

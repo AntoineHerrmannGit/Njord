@@ -40,4 +40,7 @@ internal static partial class SocketBusLog
 
     [LoggerMessage(EventId = 2012, Level = LogLevel.Critical, Message = "The bus router on '{SocketPath}' refused this process at reconnection, which no longer retries: {Reason}")]
     public static partial void ReconnectionRefused(ILogger logger, string socketPath, string reason);
+
+    [LoggerMessage(EventId = 2013, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} reads too slowly, {Messages} messages and {Bytes} bytes waiting: disconnected")]
+    public static partial void ClientTooSlow(ILogger logger, long clientNumber, int messages, long bytes);
 }
