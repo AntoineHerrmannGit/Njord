@@ -21,8 +21,8 @@ public interface IMessageBus
 
     /// <summary>
     /// Raised when the connection to the router changes state: lost and reconnecting, connected again, refused.
-    /// Subscriptions survive a reconnection; what is sent while not connected fails with a
-    /// <see cref="BusDisconnectedException"/>.
+    /// Subscriptions survive a reconnection; events and flushes sent while not connected fail with a
+    /// <see cref="BusDisconnectedException"/>, commands and requests wait for the connection.
     /// </summary>
     event EventHandler<BusConnectionStateChangedEventArgs>? ConnectionStateChanged;
 
@@ -56,8 +56,12 @@ public interface IMessageBus
     /// </summary>
     event EventHandler<BusGapDetectedEventArgs>? GapDetected;
 
-    /// <summary>Sends a request to one responder of <paramref name="topic"/> and waits for its reply.</summary>
-    /// <exception cref="BusDisconnectedException">Not connected to the router at the moment: nothing was sent.</exception>
+    /// <summary>
+    /// Sends a request to one responder of <paramref name="topic"/> and waits for its reply, within
+    /// <paramref name="timeout"/>: while the connection is lost, waits for it, and sends the request again if it was
+    /// lost before the reply.
+    /// </summary>
+    /// <exception cref="BusDisconnectedException">The connection is refused or closed for good.</exception>
     Task<RequestResult<TReply>> RequestAsync<TRequest, TReply>(BusTopic topic, TRequest request, TimeSpan timeout, CancellationToken cancellationToken)
         where TRequest : IBusMessage<TRequest>
         where TReply : IBusMessage<TReply>;
@@ -68,8 +72,12 @@ public interface IMessageBus
         where TRequest : IBusMessage<TRequest>
         where TReply : IBusMessage<TReply>;
 
-    /// <summary>Sends a command to one handler of <paramref name="topic"/> and waits for its acknowledgement.</summary>
-    /// <exception cref="BusDisconnectedException">Not connected to the router at the moment: nothing was sent.</exception>
+    /// <summary>
+    /// Sends a command to one handler of <paramref name="topic"/> and waits for its acknowledgement, within
+    /// <paramref name="timeout"/>: while the connection is lost, waits for it, and sends the command again, with the
+    /// same identifier, if it was lost before the acknowledgement. The handler executes it once.
+    /// </summary>
+    /// <exception cref="BusDisconnectedException">The connection is refused or closed for good.</exception>
     Task<RequestResult<CommandAcknowledgement>> SendAsync<TCommand>(BusTopic topic, TCommand command, TimeSpan timeout, CancellationToken cancellationToken)
         where TCommand : IBusMessage<TCommand>;
 

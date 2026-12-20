@@ -65,20 +65,34 @@ public sealed class ReconnectionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Sending_while_reconnecting_fails_at_once()
+    public async Task Publishing_or_flushing_while_reconnecting_fails_at_once()
     {
         // Given a client whose router stopped
         var (client, states) = await ConnectAsync();
         await _bus.Router.DisposeAsync();
         Assert.Equal(BusConnectionState.Reconnecting, await states.NextAsync());
 
-        // When / Then every send says nothing was sent
+        // When / Then an event or a flush says nothing was sent
         await Assert.ThrowsAsync<BusDisconnectedException>(
             () => client.PublishAsync(new BusTopic("md.quote.1842"), new PriceChanged(1), TestContext.Current.CancellationToken).AsTask());
-        await Assert.ThrowsAsync<BusDisconnectedException>(
-            () => client.RequestAsync<SquareRequest, SquareReply>(new BusTopic("math.square"), new SquareRequest(3), TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         await Assert.ThrowsAsync<BusDisconnectedException>(() => client.FlushAsync(TestContext.Current.CancellationToken).AsTask());
         Assert.Equal(BusConnectionState.Reconnecting, client.ConnectionState);
+    }
+
+    [Fact]
+    public async Task Request_while_reconnecting_waits_for_the_router_within_its_timeout()
+    {
+        // Given a client whose router stopped
+        var (client, states) = await ConnectAsync();
+        await _bus.Router.DisposeAsync();
+        Assert.Equal(BusConnectionState.Reconnecting, await states.NextAsync());
+
+        // When it asks, and the router does not come back within the timeout
+        var result = await client.RequestAsync<SquareRequest, SquareReply>(
+            new BusTopic("math.square"), new SquareRequest(3), TimeSpan.FromMilliseconds(200), TestContext.Current.CancellationToken);
+
+        // Then
+        Assert.Equal(ReplyStatus.TimedOut, result.Status);
     }
 
     [Fact]
