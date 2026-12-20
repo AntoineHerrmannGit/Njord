@@ -47,6 +47,11 @@ jobs:
       - name: Test
         run: dotnet test --solution Njord.slnx --configuration Release --no-build
 
+      # dotnet format analyses the Debug configuration: the source generators must be built in Debug, otherwise the
+      # generated code is missing and usings needed only by generated types are reported as unnecessary.
+      - name: Build source generators for the format check
+        run: dotnet build src/Build/Njord.Serialization.Generators --no-restore
+
       - name: Format check
         run: dotnet format Njord.slnx --verify-no-changes --no-restore
 

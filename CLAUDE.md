@@ -36,6 +36,8 @@ dotnet test --solution Njord.slnx
 dotnet format Njord.slnx --verify-no-changes
 ```
 
+- `dotnet format` analyses the Debug configuration with the generated code: build in Debug first (as CI does for
+  `src/Build/Njord.Serialization.Generators`), otherwise usings needed only by generated types are reported as unnecessary.
 - SDK pinned in `global.json` (11.0.101, targeting `net10.0`); tests run on Microsoft Testing Platform (xUnit v3).
 - Package versions live in `Directory.Packages.props`; restore uses lock files (`packages.lock.json`, committed).
 - `tests/Njord.Architecture.Tests` enforces layers (project references, folder = layer) and source rules (one type
