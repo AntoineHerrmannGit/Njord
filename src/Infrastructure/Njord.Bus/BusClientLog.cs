@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging;
+using Njord.Bus.Frames;
+using Njord.Bus.Topics;
 
 namespace Njord.Bus;
 
@@ -28,4 +30,10 @@ internal static partial class BusClientLog
 
     [LoggerMessage(EventId = 1008, Level = LogLevel.Error, Message = "The gap handler of a subscription to '{Pattern}' failed")]
     public static partial void GapHandlerFailed(ILogger logger, string pattern, Exception exception);
+
+    [LoggerMessage(EventId = 1009, Level = LogLevel.Information, Message = "A {Kind} sent on '{Topic}' is sent again: the connection was lost before its reply")]
+    public static partial void SentAgain(ILogger logger, MessageKind kind, BusTopic topic);
+
+    [LoggerMessage(EventId = 1010, Level = LogLevel.Information, Message = "A command received again on '{Topic}' gets the reply of its first copy, without being handled again")]
+    public static partial void CommandReceivedAgain(ILogger logger, BusTopic topic);
 }

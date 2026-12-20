@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 8 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous. La suite de la fiabilité suivra. |
+| **Statut** | Version 9 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -250,7 +250,7 @@ Un processus figé (interblocage, boucle sans fin, machine saturée) garde son s
 Le Host peut redémarrer (plantage, mise à jour, fermeture par l'utilisateur) pendant que l'UI et les autres processus tournent. La connexion d'un client (`SocketBusConnector`) survit donc à la perte de son socket, sans que `BusClient` ni les services le voient :
 
 - **Abonnements conservés** : la connexion garde les abonnements déclarés, y compris la boîte de réception des réponses. À la reconnexion, elle refait la poignée de main puis les redéclare tels qu'ils sont à ce moment : un abonnement pris pendant la coupure est déclaré, un abonnement abandonné ne l'est plus.
-- **Envoi hors connexion** : `PublishAsync`, `SendAsync`, `RequestAsync` et `FlushAsync` échouent aussitôt par une `BusDisconnectedException` (dérivée d'`IOException`). Rien n'est gardé en mémoire : l'appelant sait que rien n'est parti et décide. Les événements manqués pendant la coupure sont rattrapés (§9.9) ; le renvoi des commandes (5e) viendra ensuite. Une commande ou une requête déjà partie attend sa réponse jusqu'à son propre délai : la boîte de réception étant redéclarée, une réponse envoyée après la reconnexion arrive.
+- **Envoi hors connexion** : `PublishAsync` et `FlushAsync` échouent aussitôt par une `BusDisconnectedException` (dérivée d'`IOException`). Rien n'est gardé en mémoire : l'appelant sait que rien n'est parti et décide. Les événements manqués pendant la coupure sont rattrapés (§9.9). Les commandes et les requêtes, elles, attendent la reconnexion et sont renvoyées dans leur délai (§9.10).
 - **Rythme** (`BusReconnection`) : une première tentative aussitôt, puis des attentes de 100 ms, 200 ms, 400 ms… jusqu'à 5 s, sans fin. Chaque attente varie de ±20 %, pour que les processus ne frappent pas tous ensemble au redémarrage du Host.
 - **Host pas encore démarré** : la première connexion (`ConnectAsync`) attend au même rythme, jusqu'à ce que le Host réponde ou que l'appelant annule ; un journal signale l'attente.
 - **Refus** : si le Host, redémarré avec d'autres contrats, refuse la reconnexion, le client cesse de retenter, passe à l'état `Refused` et le journalise en critique. Seul un redémarrage du processus dans la bonne version peut rejoindre le bus. Les envois échouent alors en donnant la raison du refus.
@@ -285,8 +285,19 @@ Le routeur ne garantit pas qu'un client reçoive tout : une coupure, un client t
 - Le Host règle son tampon dans la section `Njord:Bus` (`ReplayMaximumEventsPerTopic`, `ReplayMaximumBytes`, `ReplayMaximumAge`).
 - Limite : le souvenir des sources (quelques dizaines d'octets chacune) grandit avec le nombre de couples producteur-sujet tant que le routeur tourne. Un processus qui redémarre devient un nouveau producteur.
 
+### 9.10 Renvoi et idempotence des commandes
+
+Quand la connexion est perdue avant l'accusé de réception d'une commande, l'émetteur ne peut pas savoir si elle a été exécutée. Le bus la renvoie donc, et s'assure qu'elle ne soit exécutée qu'une fois.
+
+- **Clé d'idempotence** : l'identifiant de message (`Guid` version 7) que porte toute commande (§7). Il reste le même à chaque renvoi.
+- **Renvoi** (`SendAsync`, `RequestAsync`) : une commande ou une requête envoyée pendant une coupure attend la reconnexion au lieu d'échouer. Une commande ou une requête déjà partie est renvoyée dès que la connexion sur laquelle elle était partie est perdue et qu'une nouvelle est établie. Sur une connexion qui ne coupe pas, rien n'est renvoyé : le socket ne perd rien. Le délai donné par l'appelant borne le tout ; au-delà, le résultat est `TimedOut`. Un refus du Host ou la fermeture du client font échouer l'attente par `BusDisconnectedException`.
+- **Déduplication par le bus** : le client d'un gestionnaire de commandes se souvient des commandes reçues et de la réponse rendue (`CommandDeduplicationLimits` : **10 min et 100 000 commandes** par défaut, la plus ancienne oubliée d'abord ; réglable à la connexion du client). Une copie reçue à nouveau obtient la même réponse sans que le gestionnaire soit rappelé ; une copie arrivée pendant le traitement de la première attend sa réponse. Un échec du gestionnaire est rendu de même : la commande n'est pas réessayée. Un traitement interrompu par l'arrêt du client est oublié : une copie sera traitée.
+- **Clé exposée** : le gestionnaire reçoit l'identifiant dans `MessageContext.MessageId`. Cette mémoire du bus est perdue au redémarrage du processus du gestionnaire, et elle est propre à chaque processus : si plusieurs gestionnaires se partagent un sujet, une copie peut aller à un autre. Un service dont les commandes ont un effet durable (ordres, réservations) garde donc lui-même l'identifiant dans son état ou son journal, et ignore une commande déjà vue.
+- **Requêtes** : renvoyées de même, mais sans déduplication, une requête n'ayant pas d'effet ; le répondeur peut la traiter deux fois, sous le même identifiant.
+
 ---
 
 ## 10. À venir
 
-- **Fiabilité** : renvoi des commandes avec clé d'idempotence.
+- **Mesures** : bancs d'essai du routage et du transport, et index de l'arbre de routage s'ils le justifient (étape 6).
+- **Files de distribution d'un client** : bornes des files internes à chaque abonnement (§9.8).

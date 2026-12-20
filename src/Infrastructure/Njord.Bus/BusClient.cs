@@ -34,15 +34,18 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     private readonly Guid _producer = Guid.CreateVersion7();
     private readonly ConcurrentDictionary<long, LocalSubscription> _subscriptions = new();
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<BusFrame>> _pendingReplies = new();
+    private readonly CommandDeduplicator _deduplicator;
+    private ConnectionWatch _watch = null!;
     private readonly Dictionary<BusTopic, long> _sequences = [];
     private readonly Lock _sequencesGate = new();
     private long _lastSubscriptionId = InboxSubscriptionId;
 
-    private BusClient(IClock clock, TimeProvider timeProvider, ILogger<BusClient> logger)
+    private BusClient(IClock clock, TimeProvider timeProvider, ILogger<BusClient> logger, CommandDeduplicationLimits deduplication)
     {
         _clock = clock;
         _timeProvider = timeProvider;
         _logger = logger;
+        _deduplicator = new CommandDeduplicator(deduplication, timeProvider);
     }
 
     /// <summary>Connects a client to a router.</summary>
@@ -51,15 +54,35 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     /// <param name="timeProvider">Measures the timeouts of commands and requests.</param>
     /// <param name="logger">Logs the failures of handlers and responders.</param>
     /// <param name="cancellationToken">Cancels the connection.</param>
-    public static async Task<BusClient> ConnectAsync(
+    public static Task<BusClient> ConnectAsync(
         IBusConnector connector, IClock clock, TimeProvider timeProvider, ILogger<BusClient> logger, CancellationToken cancellationToken)
+        => ConnectAsync(connector, clock, timeProvider, logger, CommandDeduplicationLimits.Default, cancellationToken);
+
+    /// <summary>Connects a client to a router, with its own memory of the commands it handled.</summary>
+    /// <param name="connector">The router: in memory, or the router of the Host over a socket.</param>
+    /// <param name="clock">Timestamps the messages sent.</param>
+    /// <param name="timeProvider">Measures the timeouts of commands and requests, and the memory of the commands handled.</param>
+    /// <param name="logger">Logs the failures of handlers and responders.</param>
+    /// <param name="deduplication">How long the commands handled are remembered, to handle a copy sent again only once.</param>
+    /// <param name="cancellationToken">Cancels the connection.</param>
+    /// <exception cref="ArgumentException"><paramref name="deduplication"/> holds inconsistent values.</exception>
+    public static async Task<BusClient> ConnectAsync(
+        IBusConnector connector,
+        IClock clock,
+        TimeProvider timeProvider,
+        ILogger<BusClient> logger,
+        CommandDeduplicationLimits deduplication,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connector);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
-        var client = new BusClient(clock, timeProvider, logger);
+        ArgumentNullException.ThrowIfNull(deduplication);
+        deduplication.Validate();
+        var client = new BusClient(clock, timeProvider, logger, deduplication);
         client._connection = await connector.ConnectAsync(client, cancellationToken).ConfigureAwait(false);
+        client._watch = new ConnectionWatch(client._connection.State);
         client._connection.StateChanged += client.OnConnectionStateChanged;
         var inbox = new SubscriptionRoute(InboxSubscriptionId, TopicPattern.Exactly(client._inbox), MessageKind.Reply, MessageTypeId.None);
         client._connection.Subscribe(inbox);
@@ -82,6 +105,7 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     /// </summary>
     private void OnConnectionStateChanged(object? sender, BusConnectionStateChangedEventArgs change)
     {
+        _watch.OnStateChanged(change.State, change.Reason);
         if (change.State == BusConnectionState.Reconnecting)
         {
             foreach (var subscription in _subscriptions.Values)
@@ -176,6 +200,12 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
         where TCommand : IBusMessage<TCommand>
         => AddResponder(pattern, MessageKind.Command, handler);
 
+    /// <summary>
+    /// Sends a command or a request and waits for its reply, within <paramref name="timeout"/>. Waits for the
+    /// connection when it is lost, and sends the message again, with the same identifier, when the connection it was
+    /// sent on is lost before the reply: a command is then acknowledged once by its handler (docs/04-protocole-bus.md
+    /// §9.10).
+    /// </summary>
     private async Task<RequestResult<TReply>> AskAsync<TMessage, TReply>(
         MessageKind kind, BusTopic topic, TMessage message, TimeSpan timeout, CancellationToken cancellationToken)
         where TMessage : IBusMessage<TMessage>
@@ -185,21 +215,57 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
         var envelope = kind == MessageKind.Command
             ? BusEnvelope.Command(TMessage.MessageType, topic, messageId, _inbox, _clock.Now)
             : BusEnvelope.Request(TMessage.MessageType, topic, messageId, _inbox, _clock.Now);
+        var frame = new BusFrame(envelope, Serialize(message));
         var pending = new TaskCompletionSource<BusFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pendingReplies[messageId] = pending;
+        using var expiry = new CancellationTokenSource(timeout, _timeProvider);
+        using var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, expiry.Token);
         try
         {
-            await _connection.SendAsync(new BusFrame(envelope, Serialize(message)), cancellationToken).ConfigureAwait(false);
-            var reply = await pending.Task.WaitAsync(timeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+            var reply = await SendUntilRepliedAsync(frame, pending.Task, waiting.Token).ConfigureAwait(false);
             return ReadReply<TReply>(reply, topic);
         }
-        catch (TimeoutException)
+        catch (OperationCanceledException) when (expiry.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {
             return new RequestResult<TReply>(ReplyStatus.TimedOut, $"No reply on '{topic}' within {timeout}.");
         }
         finally
         {
             _pendingReplies.TryRemove(messageId, out _);
+        }
+    }
+
+    /// <summary>Sends <paramref name="frame"/>, and again on each connection lost before <paramref name="reply"/> arrives.</summary>
+    /// <exception cref="BusDisconnectedException">The connection is refused or closed for good.</exception>
+    private async Task<BusFrame> SendUntilRepliedAsync(BusFrame frame, Task<BusFrame> reply, CancellationToken cancellationToken)
+    {
+        var isFirstSend = true;
+        while (true)
+        {
+            await _watch.Connected.WaitAsync(cancellationToken).ConfigureAwait(false);
+            var lost = _watch.Lost;
+            if (!isFirstSend)
+            {
+                BusClientLog.SentAgain(_logger, frame.Envelope.Kind, frame.Envelope.Topic);
+            }
+
+            isFirstSend = false;
+            try
+            {
+                await _connection.SendAsync(frame, cancellationToken).ConfigureAwait(false);
+            }
+            catch (BusDisconnectedException)
+            {
+                // Lost just now: sent again once reconnected, unless the connection is refused or closed for good.
+                await lost.WaitAsync(cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            var first = await Task.WhenAny(reply, lost).WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (first == reply)
+            {
+                return await reply.ConfigureAwait(false);
+            }
         }
     }
 
@@ -236,30 +302,72 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
         ArgumentNullException.ThrowIfNull(responder);
         return AddSubscription(pattern, kind, TRequest.MessageType, new SubscriptionOptions(), async (frame, cancellationToken) =>
         {
-            var envelope = frame.Envelope;
-            BusFrame reply;
-            try
-            {
-                var request = BusPayload.Read<TRequest>(frame.Payload.Span);
-                var answer = await responder(request, ContextOf(envelope), cancellationToken).ConfigureAwait(false);
-                reply = ReplyFrame(envelope, answer);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-            {
-                BusClientLog.ResponderFailed(_logger, pattern.ToString(), envelope.Topic.ToString(), exception);
-                reply = ReplyFrame(envelope, new ReplyFailure(ReplyStatus.Failed, exception.Message));
-            }
-
+            var reply = kind == MessageKind.Command
+                ? await AnswerOnceAsync(frame, pattern, responder, cancellationToken).ConfigureAwait(false)
+                : await AnswerAsync(frame, pattern, responder, cancellationToken).ConfigureAwait(false);
             try
             {
                 await _connection.SendAsync(reply, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is IOException || exception is ObjectDisposedException)
             {
-                // The router is gone: the asker learns it by its timeout, the subscription goes on.
+                // The router is gone: the asker sends its message again once reconnected, or learns it by its timeout.
                 BusClientLog.ReplyNotSent(_logger, pattern.ToString(), exception);
             }
         });
+    }
+
+    /// <summary>
+    /// Answers a command, unless a copy of it was already received: that copy's reply is then given again, once ready,
+    /// without calling the handler.
+    /// </summary>
+    private async Task<BusFrame> AnswerOnceAsync<TRequest, TReply>(
+        BusFrame frame, TopicPattern pattern, BusResponder<TRequest, TReply> responder, CancellationToken cancellationToken)
+        where TRequest : IBusMessage<TRequest>
+        where TReply : IBusMessage<TReply>
+    {
+        var messageId = frame.Envelope.MessageId;
+        if (!_deduplicator.TryBegin(messageId, out var earlierReply))
+        {
+            BusClientLog.CommandReceivedAgain(_logger, frame.Envelope.Topic);
+            return await earlierReply.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var isAnswered = false;
+        try
+        {
+            var reply = await AnswerAsync(frame, pattern, responder, cancellationToken).ConfigureAwait(false);
+            _deduplicator.Complete(messageId, reply);
+            isAnswered = true;
+            return reply;
+        }
+        finally
+        {
+            if (!isAnswered)
+            {
+                _deduplicator.Abandon(messageId);
+            }
+        }
+    }
+
+    /// <summary>Calls the responder; its failure becomes a <see cref="ReplyFailure"/> for the asker.</summary>
+    private async Task<BusFrame> AnswerAsync<TRequest, TReply>(
+        BusFrame frame, TopicPattern pattern, BusResponder<TRequest, TReply> responder, CancellationToken cancellationToken)
+        where TRequest : IBusMessage<TRequest>
+        where TReply : IBusMessage<TReply>
+    {
+        var envelope = frame.Envelope;
+        try
+        {
+            var request = BusPayload.Read<TRequest>(frame.Payload.Span);
+            var answer = await responder(request, ContextOf(envelope), cancellationToken).ConfigureAwait(false);
+            return ReplyFrame(envelope, answer);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            BusClientLog.ResponderFailed(_logger, pattern.ToString(), envelope.Topic.ToString(), exception);
+            return ReplyFrame(envelope, new ReplyFailure(ReplyStatus.Failed, exception.Message));
+        }
     }
 
     private BusFrame ReplyFrame<TReply>(BusEnvelope question, TReply answer)
@@ -303,7 +411,7 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     }
 
     private static MessageContext ContextOf(BusEnvelope envelope)
-        => new(envelope.Topic, envelope.SentAt, envelope.Sequence, envelope.Producer);
+        => new(envelope.Topic, envelope.SentAt, envelope.Sequence, envelope.Producer, envelope.MessageId);
 
     private static ReadOnlyMemory<byte> Serialize<TMessage>(TMessage message)
         where TMessage : IBusMessage<TMessage>
