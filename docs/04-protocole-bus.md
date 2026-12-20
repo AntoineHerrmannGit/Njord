@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 1 (20/12/2026) : sérialisation des messages. L'enveloppe et les trames suivront avec le bus. |
+| **Statut** | Version 2 (20/12/2026) : sérialisation des messages, sujets, enveloppe et routage. Le transport sur sockets et la connexion suivront. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -110,7 +110,56 @@ Un message utilisé comme membre d'un autre message est écrit par son propre s�
 
 ---
 
-## 6. À venir
+## 6. Sujets et motifs
 
-- **Enveloppe et trames** (étape du bus) : type de message, nature (événement, commande, requête, réponse), sujet, numéro de séquence, corrélation, horodatage, puis le contenu décrit ici ; trames préfixées par leur longueur sur les sockets Unix.
+- Un **sujet** nomme le contenu d'un message, jamais son destinataire : segments de lettres ASCII, chiffres, `_` ou `-`, séparés par des points, 255 caractères au plus. Exemples : `md.quote.1842`, `backtest.7f3a.progress`.
+- Un **motif** désigne une famille de sujets : `*` remplace exactement un segment, `>` (en dernier segment seulement) remplace un ou plusieurs segments restants. `md.quote.*` reçoit `md.quote.1842` mais pas `md.quote` ; `md.>` reçoit `md.quote` et `md.quote.1842`.
+- Les sujets commençant par `_inbox.` sont les boîtes privées des clients, qui reçoivent les réponses à leurs commandes et requêtes.
+
+---
+
+## 7. Trame
+
+Une trame est une enveloppe suivie du contenu (§2). Le routeur ne lit que l'enveloppe. Disposition, dans l'ordre :
+
+| Champ | Encodage | Présent pour |
+|---|---|---|
+| Type de message | `uint16` | toutes |
+| Nature | `uint8` : 1 événement, 2 commande, 3 requête, 4 réponse | toutes |
+| Envoyé à | `int64`, nanosecondes UTC depuis l'époque Unix | toutes |
+| Sujet | chaîne (§3.2) ; pour une réponse, la boîte privée de l'émetteur de la commande ou de la requête | toutes |
+| Numéro de séquence | `int64`, à partir de 1, par producteur et par sujet | événement |
+| Identifiant du message | `Guid` | commande, requête |
+| Boîte de réponse | chaîne | commande, requête |
+| Identifiant corrélé | `Guid` : l'identifiant de la commande ou de la requête à laquelle on répond | réponse |
+| Contenu | les octets du message, jusqu'à la fin de la trame | toutes |
+
+---
+
+## 8. Routage
+
+| Nature | Destinataires |
+|---|---|
+| Événement | Tous les abonnements dont le motif correspond au sujet et dont le type de message est celui de la trame. |
+| Commande, requête | **Un seul** gestionnaire parmi ceux qui correspondent, choisi à tour de rôle. Sans destinataire, le routeur répond aussitôt par `ReplyFailure` (`NoResponder`). |
+| Réponse | La boîte privée de l'émetteur, qui la rapproche de sa commande ou requête par l'identifiant corrélé. |
+
+- **Ordre** : garanti par producteur et par sujet.
+- **Livraison aux abonnés lents** : chaque abonnement a sa propre file. En mode `EveryMessage`, il reçoit tout, dans l'ordre (événements métier). En mode `LatestPerTopic`, seul le dernier message de chaque sujet en attente est conservé (flux d'affichage) ; les sujets restent servis dans l'ordre où ils sont devenus en attente.
+
+### 8.1 Messages du protocole (plage 1–99)
+
+| Id | Message | Contenu |
+|---|---|---|
+| 1 | `ReplyFailure` | `Status` (`uint8` : 2 pas de destinataire, 4 échec du gestionnaire), `Error` (chaîne) |
+| 2 | `CommandAcknowledgement` | `IsAccepted` (booléen), `Reason` (chaîne nullable) |
+
+La réponse à une commande est un `CommandAcknowledgement`. Celle d'une requête est le message attendu, ou un `ReplyFailure` à la place. L'expiration du délai est constatée par l'émetteur seul ; elle ne circule pas sur le bus.
+
+---
+
+## 9. À venir
+
+- **Transport** : trames préfixées par leur longueur sur les sockets Unix, lues avec `System.IO.Pipelines`.
 - **Protocole de connexion** : poignée de main avec comparaison des empreintes, abonnements, heartbeats.
+- **Fiabilité** : tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.

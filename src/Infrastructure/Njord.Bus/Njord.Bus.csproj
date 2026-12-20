@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Technical layer: the message bus (docs/02-architecture.md §3, docs/04-protocole-bus.md). Generic: it routes
+       frames, a payload of bytes with a message type identifier, and never depends on the messages it carries. -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Bus</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Core\Njord.Serialization\Njord.Serialization.csproj" />
+    <ProjectReference Include="..\..\Build\Njord.Serialization.Generators\Njord.Serialization.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+</Project>
