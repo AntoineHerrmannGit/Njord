@@ -6,9 +6,11 @@
     <RootNamespace>Njord.Bus</RootNamespace>
   </PropertyGroup>
 
-  <!-- Internal by default (docs/03-bonnes-pratiques.md §2): its tests reach the internal pieces of the transport. -->
+  <!-- Internal by default (docs/03-bonnes-pratiques.md §2): its tests and benchmarks reach the internal pieces of the
+       transport. -->
   <ItemGroup>
     <InternalsVisibleTo Include="Njord.Bus.Tests" />
+    <InternalsVisibleTo Include="Njord.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>

@@ -13,7 +13,11 @@ public sealed record SubscriptionRoute(long Id, TopicPattern Pattern, MessageKin
 {
     /// <summary>True when <paramref name="envelope"/> is for this subscription.</summary>
     public bool Accepts(in BusEnvelope envelope)
-        => envelope.Kind == Kind
-            && (MessageType == MessageTypeId.None || MessageType == envelope.MessageType)
-            && Pattern.Matches(envelope.Topic);
+        => Accepts(envelope.Kind, envelope.MessageType, envelope.Topic);
+
+    /// <summary>True when a message of <paramref name="kind"/> and <paramref name="messageType"/> on <paramref name="topic"/> is for this subscription.</summary>
+    public bool Accepts(MessageKind kind, MessageTypeId messageType, BusTopic topic)
+        => kind == Kind
+            && (MessageType == MessageTypeId.None || MessageType == messageType)
+            && Pattern.Matches(topic);
 }

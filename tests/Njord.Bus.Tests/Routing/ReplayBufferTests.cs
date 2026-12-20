@@ -124,6 +124,42 @@ public sealed class ReplayBufferTests
     }
 
     [Fact]
+    public void Oldest_event_of_the_buffer_leaves_first_after_a_topic_evicted_its_own()
+    {
+        // Given room for three events, two per topic, and the first quote of 1842 pushed out by its topic
+        var size = BusFrameCodec.GetSize(Event(_feed, _quote1842, 1, _quote));
+        var buffer = new ReplayBuffer(new BusReplayLimits { MaximumBytes = size * 3, MaximumEventsPerTopic = 2 }, _start);
+        var quote2001 = new BusTopic("md.quote.2001");
+        Record(buffer, _feed, _quote1842, 1);
+        Record(buffer, _feed, quote2001, 1);
+        Record(buffer, _feed, _quote1842, 2, 3);
+
+        // When a fourth event needs room
+        Record(buffer, _feed, quote2001, 2);
+
+        // Then the oldest left is the first quote of 2001, recorded before the second of 1842
+        var outcome = buffer.Collect(_quotes, Request(onlyListed: false), _start);
+        Assert.Equal(["md.quote.1842 2", "md.quote.1842 3", "md.quote.2001 2"], outcome.Frames.Select(DescribeWithTopic));
+    }
+
+    [Fact]
+    public void Topic_emptied_then_published_again_is_kept_anew()
+    {
+        // Given room for one event: the quote of 1842 pushed out by one of 2001
+        var size = BusFrameCodec.GetSize(Event(_feed, _quote1842, 1, _quote));
+        var buffer = new ReplayBuffer(new BusReplayLimits { MaximumBytes = size }, _start);
+        Record(buffer, _feed, _quote1842, 1);
+        Record(buffer, _feed, new BusTopic("md.quote.2001"), 1);
+
+        // When 1842 is quoted again
+        Record(buffer, _feed, _quote1842, 2);
+
+        // Then
+        var outcome = buffer.Collect(_quotes, Request(onlyListed: false), _start);
+        Assert.Equal(["md.quote.1842 2"], outcome.Frames.Select(DescribeWithTopic));
+    }
+
+    [Fact]
     public void Events_older_than_the_maximum_age_are_evicted()
     {
         // Given a quote recorded six minutes ago, with a maximum age of five
@@ -186,6 +222,9 @@ public sealed class ReplayBufferTests
 
     private static BusFrame Event(Guid producer, BusTopic topic, long sequence, MessageTypeId type)
         => new(BusEnvelope.Event(type, topic, producer, sequence, _start), new byte[16]);
+
+    private static string DescribeWithTopic(BusFrame frame)
+        => $"{frame.Envelope.Topic} {frame.Envelope.Sequence}";
 
     private static string Describe(BusFrame frame)
         => $"{(frame.Envelope.Producer == _feed ? "feed" : "other")} {frame.Envelope.Sequence}";
