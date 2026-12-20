@@ -19,7 +19,7 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
 {
     private const long InboxSubscriptionId = 0;
 
-    private readonly IBusConnection _connection;
+    private IBusConnection _connection = null!;
     private readonly IClock _clock;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<BusClient> _logger;
@@ -30,23 +30,36 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     private readonly Lock _sequencesGate = new();
     private long _lastSubscriptionId = InboxSubscriptionId;
 
+    private BusClient(IClock clock, TimeProvider timeProvider, ILogger<BusClient> logger)
+    {
+        _clock = clock;
+        _timeProvider = timeProvider;
+        _logger = logger;
+    }
+
     /// <summary>Connects a client to a router.</summary>
-    /// <param name="connector">The router: in memory, or the router of the Host.</param>
+    /// <param name="connector">The router: in memory, or the router of the Host over a socket.</param>
     /// <param name="clock">Timestamps the messages sent.</param>
     /// <param name="timeProvider">Measures the timeouts of commands and requests.</param>
     /// <param name="logger">Logs the failures of handlers and responders.</param>
-    public BusClient(IBusConnector connector, IClock clock, TimeProvider timeProvider, ILogger<BusClient> logger)
+    /// <param name="cancellationToken">Cancels the connection.</param>
+    public static async Task<BusClient> ConnectAsync(
+        IBusConnector connector, IClock clock, TimeProvider timeProvider, ILogger<BusClient> logger, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(connector);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
-        _clock = clock;
-        _timeProvider = timeProvider;
-        _logger = logger;
-        _connection = connector.Connect(this);
-        _connection.Subscribe(new SubscriptionRoute(InboxSubscriptionId, TopicPattern.Exactly(_inbox), MessageKind.Reply, MessageTypeId.None));
+        var client = new BusClient(clock, timeProvider, logger);
+        client._connection = await connector.ConnectAsync(client, cancellationToken).ConfigureAwait(false);
+        var inbox = new SubscriptionRoute(InboxSubscriptionId, TopicPattern.Exactly(client._inbox), MessageKind.Reply, MessageTypeId.None);
+        client._connection.Subscribe(inbox);
+        return client;
     }
+
+    /// <inheritdoc/>
+    public ValueTask FlushAsync(CancellationToken cancellationToken)
+        => _connection.FlushAsync(cancellationToken);
 
     #region Event publication
 

@@ -12,6 +12,12 @@ namespace Njord.Bus;
 /// </summary>
 public interface IMessageBus
 {
+    /// <summary>
+    /// Completes once the router has processed everything this bus sent before, subscriptions included: from then on,
+    /// the messages other processes send reach the new subscriptions. Used before announcing a service as ready.
+    /// </summary>
+    ValueTask FlushAsync(CancellationToken cancellationToken);
+
     /// <summary>Publishes an event to every subscription whose pattern matches <paramref name="topic"/>.</summary>
     ValueTask PublishAsync<TMessage>(BusTopic topic, TMessage message, CancellationToken cancellationToken)
         where TMessage : IBusMessage<TMessage>;

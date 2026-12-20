@@ -4,5 +4,5 @@ namespace Njord.Bus.Routing;
 public interface IBusConnector
 {
     /// <summary>Connects a client; the router delivers its frames to <paramref name="receiver"/>.</summary>
-    IBusConnection Connect(IFrameReceiver receiver);
+    ValueTask<IBusConnection> ConnectAsync(IFrameReceiver receiver, CancellationToken cancellationToken);
 }

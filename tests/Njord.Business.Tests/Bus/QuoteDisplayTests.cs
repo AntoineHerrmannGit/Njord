@@ -16,21 +16,22 @@ namespace Njord.Business.Tests.Bus;
 /// fixed-point prices. A display slower than the market never slows the publisher: it skips to the latest quote of
 /// each instrument instead of lagging behind.
 /// </summary>
-public sealed class QuoteDisplayTests : IAsyncDisposable
+public sealed class QuoteDisplayTests : IAsyncLifetime
 {
     private static readonly Timestamp _morning = Timestamp.FromDateTime(new DateTime(2026, 12, 18, 9, 30, 0, DateTimeKind.Utc));
     private static readonly InstrumentId _future = new(1842);
     private static readonly InstrumentId _stock = new(7);
 
     private readonly ReplayClock _clock = new(_morning);
-    private readonly BusClient _marketData;
-    private readonly BusClient _display;
+    private BusClient _marketData = null!;
+    private BusClient _display = null!;
 
-    public QuoteDisplayTests()
+    public async ValueTask InitializeAsync()
     {
         var router = new InMemoryBusHub(_clock);
-        _marketData = new BusClient(router, _clock, TimeProvider.System, NullLogger<BusClient>.Instance);
-        _display = new BusClient(router, _clock, TimeProvider.System, NullLogger<BusClient>.Instance);
+        var cancellation = TestContext.Current.CancellationToken;
+        _marketData = await BusClient.ConnectAsync(router, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, cancellation);
+        _display = await BusClient.ConnectAsync(router, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, cancellation);
     }
 
     [Fact]
