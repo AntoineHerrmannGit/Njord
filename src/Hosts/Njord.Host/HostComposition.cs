@@ -1,0 +1,44 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Njord.Bus.Routing;
+using Njord.Bus.Sockets;
+using Njord.Domain.Time;
+using Njord.Platform.Time;
+
+namespace Njord.Host;
+
+/// <summary>Composes the Host process: configuration, clock, contracts and the router of the bus.</summary>
+public static class HostComposition
+{
+    /// <summary>The contracts of the installation: every process must declare exactly these to join the bus.</summary>
+    public static BusCatalogSet Catalogs { get; } = new([Njord.Contracts.BusContractCatalog.Identity]);
+
+    /// <summary>Creates the builder of the Host, configured from <paramref name="args"/>, appsettings.json and the environment.</summary>
+    public static HostApplicationBuilder CreateBuilder(string[] args)
+    {
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
+        builder.Services.Configure<BusOptions>(builder.Configuration.GetSection(BusOptions.Section));
+        builder.Services.AddSingleton<IClock, SystemClock>();
+        builder.Services.AddSingleton(Catalogs);
+        builder.Services.AddSingleton(services => new SocketBusRouter(
+            SocketPathOf(services.GetRequiredService<IOptions<BusOptions>>().Value),
+            services.GetRequiredService<BusCatalogSet>(),
+            services.GetRequiredService<IClock>(),
+            services.GetRequiredService<ILogger<SocketBusRouter>>()));
+        builder.Services.AddSingleton<IBusConnector>(services => services.GetRequiredService<SocketBusRouter>().LocalConnector);
+        builder.Services.AddHostedService<BusRouterService>();
+        return builder;
+    }
+
+    private static string SocketPathOf(BusOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.SocketPath))
+        {
+            return BusSocketPath.Default;
+        }
+
+        return options.SocketPath;
+    }
+}

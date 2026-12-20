@@ -123,6 +123,7 @@ public sealed class GeneratedSerializerTests
         Assert.Equal(typeof(EveryShape).FullName, messages[0].Name);
         Assert.Equal(EveryShape.MessageType, messages[0].MessageType);
         Assert.NotEqual(0UL, BusContractCatalog.Fingerprint);
+        Assert.Equal(new BusCatalogIdentity("Njord.Serialization.Tests", BusContractCatalog.Fingerprint), BusContractCatalog.Identity);
     }
 
     #endregion

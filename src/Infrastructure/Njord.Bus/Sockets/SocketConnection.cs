@@ -15,7 +15,10 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
     private readonly IFrameReceiver _receiver;
     private readonly string _socketPath;
     private readonly ILogger _logger;
+    private static readonly TimeSpan _handshakeTimeout = TimeSpan.FromSeconds(5);
+
     private readonly ConcurrentDictionary<long, TaskCompletionSource> _pendingFlushes = new();
+    private readonly TaskCompletionSource _welcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _lastFlushId;
     private volatile bool _isClosed;
     private volatile bool _isDisposing;
@@ -30,6 +33,21 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
 
     public void Start()
         => _link.Start(this);
+
+    /// <summary>Says hello with the contracts of the process and waits for the router to welcome it.</summary>
+    /// <exception cref="BusHandshakeException">The router refused the process, or did not answer.</exception>
+    public async Task GreetAsync(BusCatalogSet catalogs, CancellationToken cancellationToken)
+    {
+        Enqueue(TransportMessage.Hello(TransportCodec.ProtocolVersion, catalogs));
+        try
+        {
+            await _welcome.Task.WaitAsync(_handshakeTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException exception)
+        {
+            throw new BusHandshakeException($"The socket '{_socketPath}' did not answer the bus handshake within {_handshakeTimeout}.", exception);
+        }
+    }
 
     /// <exception cref="IOException">The connection to the router is lost.</exception>
     public ValueTask SendAsync(BusFrame frame, CancellationToken cancellationToken)
@@ -87,6 +105,12 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
                 }
 
                 break;
+            case TransportOpcode.Welcome:
+                _welcome.TrySetResult();
+                break;
+            case TransportOpcode.Rejected:
+                _welcome.TrySetException(new BusHandshakeException(message.Reason!));
+                break;
             default:
                 throw new InvalidDataException($"The router may not send {message.Opcode} messages.");
         }
@@ -95,7 +119,10 @@ internal sealed class SocketConnection : IBusConnection, ITransportMessageHandle
     public void OnClosed(Exception? failure)
     {
         _isClosed = true;
-        if (!_isDisposing)
+        _welcome.TrySetException(Lost());
+
+        // A refused or unanswered handshake is reported by GreetAsync: only the loss of a welcoming router is logged.
+        if (!_isDisposing && _welcome.Task.IsCompletedSuccessfully)
         {
             SocketBusLog.RouterLost(_logger, _socketPath, failure);
         }

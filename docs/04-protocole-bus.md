@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 3 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage et transport sur sockets Unix. La poignée de main et la fiabilité suivront. |
+| **Statut** | Version 4 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix et poignée de main. La fiabilité suivra. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -107,6 +107,7 @@ Un message utilisé comme membre d'un autre message est écrit par son propre s�
 - Le générateur produit, pour chaque assembly qui déclare des messages, une classe `BusContractCatalog` :
   - `Messages` : la liste des messages, triée par identifiant ;
   - `Fingerprint` : une empreinte FNV-1a sur 64 bits de la description canonique de chaque message (identifiant, nom, membres et leur encodage, récursivement). Deux processus n'échangent des messages que si leurs empreintes sont égales : cela remplace la version de schéma.
+  - `Identity` : le nom de l'assembly et l'empreinte (`BusCatalogIdentity`), tels que le processus les déclare au routeur à la connexion (§9.5).
 
 ---
 
@@ -187,6 +188,9 @@ Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
 | 4 | client → routeur | `Unsubscribe` | identifiant de l'abonnement (`int64`) |
 | 5 | client → routeur | `Flush` | identifiant (`int64`) |
 | 6 | routeur → client | `Flushed` | identifiant du `Flush` (`int64`) |
+| 7 | client → routeur | `Hello` : premier message obligatoire | version du protocole du socket (`uint16`), nombre de catalogues (`int32`), puis pour chacun : nom (chaîne) et empreinte (`uint64`) |
+| 8 | routeur → client | `Welcome` : connexion acceptée | aucun |
+| 9 | routeur → client | `Rejected` : connexion refusée, puis fermée | raison (chaîne) |
 
 - Le routeur traite les messages d'un client un par un, dans l'ordre d'arrivée. Un abonnement est donc actif pour tout ce que ce client envoie ensuite ; `Flush` / `Flushed` permet d'attendre que le routeur ait tout traité (`IMessageBus.FlushAsync`), par exemple avant qu'un service s'annonce prêt.
 - Une trame qui correspond à plusieurs abonnements d'un même client lui est envoyée une fois par abonnement.
@@ -211,7 +215,16 @@ Un gestionnaire encore en cours peut donc toujours envoyer sa réponse. Si le ro
 
 ---
 
+### 9.5 Poignée de main
+
+- Le premier message d'un client est obligatoirement `Hello`. Il porte la version du protocole du socket (`TransportCodec.ProtocolVersion`, 1 aujourd'hui) et les **catalogues** du processus (`BusCatalogSet`) : l'identité de chaque assembly de contrats qu'il utilise, le catalogue du protocole du bus (`Njord.Bus`) étant toujours inclus.
+- Le routeur compare avec les siens : **même version et exactement les mêmes catalogues**, même nom et même empreinte. Sinon il répond `Rejected` avec la raison (catalogue qui diffère, qui manque au processus, ou inconnu du routeur ; version du protocole) puis ferme la connexion, et continue de servir les autres processus. Côté client, `ConnectAsync` lève une `BusHandshakeException` qui porte cette raison.
+- Un client qui envoie autre chose avant `Hello` est déconnecté sans réponse. Un routeur qui ne répond pas en 5 secondes fait échouer la connexion.
+- Les clients internes au processus du routeur (services du Host) passent par `SocketBusRouter.LocalConnector`, sans socket ni poignée de main : ils sont construits avec le routeur.
+
+---
+
 ## 10. À venir
 
-- **Protocole de connexion** : poignée de main avec comparaison des empreintes, heartbeats.
+- **Protocole de connexion** : heartbeats.
 - **Fiabilité** : reconnexion, borne des files d'envoi, tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.

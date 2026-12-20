@@ -23,13 +23,14 @@ public sealed class ProcessCommunicationTests : IAsyncLifetime
     private static readonly TimeSpan _patience = TimeSpan.FromSeconds(10);
 
     private readonly ReplayClock _clock = new(_morning);
+    private readonly BusCatalogSet _catalogs = new([Njord.Contracts.BusContractCatalog.Identity]);
     private readonly string _socketPath = Path.Combine(Path.GetTempPath(), $"njord-{Guid.NewGuid():N}"[..14] + ".sock");
     private SocketBusRouter _host = null!;
     private readonly List<BusClient> _processes = [];
 
     public async ValueTask InitializeAsync()
     {
-        _host = new SocketBusRouter(_socketPath, _clock, NullLogger<SocketBusRouter>.Instance);
+        _host = new SocketBusRouter(_socketPath, _catalogs, _clock, NullLogger<SocketBusRouter>.Instance);
         await _host.StartAsync(TestContext.Current.CancellationToken);
     }
 
@@ -136,7 +137,7 @@ public sealed class ProcessCommunicationTests : IAsyncLifetime
 
     private async Task<BusClient> StartProcessAsync()
     {
-        var connector = new SocketBusConnector(_socketPath, NullLogger<SocketBusConnector>.Instance);
+        var connector = new SocketBusConnector(_socketPath, _catalogs, NullLogger<SocketBusConnector>.Instance);
         var process = await BusClient.ConnectAsync(connector, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _processes.Add(process);
         return process;

@@ -31,6 +31,9 @@ public sealed class TransportCodecTests
             TransportMessage.Unsubscribe(3),
             TransportMessage.Flush(9),
             TransportMessage.Flushed(9),
+            TransportMessage.Hello(TransportCodec.ProtocolVersion, new BusCatalogSet([new BusCatalogIdentity("Njord.Contracts", 0x8A53UL)])),
+            TransportMessage.Welcome(),
+            TransportMessage.Rejected("The contracts differ."),
         ];
 
         foreach (var message in messages)
@@ -46,6 +49,9 @@ public sealed class TransportCodecTests
             Assert.Equal(message.SubscriptionId, read.SubscriptionId);
             Assert.Equal(message.FlushId, read.FlushId);
             Assert.Equal(message.Route, read.Route);
+            Assert.Equal(message.ProtocolVersion, read.ProtocolVersion);
+            Assert.Equal(message.Catalogs?.ToString(), read.Catalogs?.ToString());
+            Assert.Equal(message.Reason, read.Reason);
             AssertSameFrame(message.Frame, read.Frame);
         }
     }
