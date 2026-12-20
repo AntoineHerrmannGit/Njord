@@ -1,38 +1,18 @@
-using Njord.Bus.Frames;
 using Njord.Domain.Time;
+using Njord.Serialization;
 
 namespace Njord.Bus.Routing;
 
-/// <summary>An event kept by the replay buffer, until evicted: its frame is then released.</summary>
-internal sealed class ReplayEntry
-{
-    public ReplayEntry(BusFrame frame, long position, Timestamp recordedAt, int size)
-    {
-        Frame = frame;
-        Sequence = frame.Envelope.Sequence;
-        Position = position;
-        RecordedAt = recordedAt;
-        Size = size;
-    }
-
-    /// <summary>The event; null once evicted.</summary>
-    public BusFrame? Frame { get; private set; }
-
-    /// <summary>Its rank among all the events recorded by the router.</summary>
-    public long Position { get; }
-
-    /// <summary>When the router recorded it.</summary>
-    public Timestamp RecordedAt { get; }
-
-    /// <summary>Bytes it counts for, against the bound of the buffer.</summary>
-    public int Size { get; }
-
-    /// <summary>Its sequence number, kept once evicted.</summary>
-    public long Sequence { get; }
-
-    public bool IsEvicted
-        => Frame == null;
-
-    public void Evict()
-        => Frame = null;
-}
+/// <summary>
+/// An event kept for replay: where its bytes lie in the storage of its topic, and what replaying it needs to know
+/// without reading them. Holds no reference, so that the garbage collector never walks the events kept.
+/// </summary>
+/// <param name="Position">Order of arrival in the whole buffer.</param>
+/// <param name="Sequence">Sequence number of the event, for its producer on its topic.</param>
+/// <param name="Producer">The client that published it.</param>
+/// <param name="MessageType">Type of the message.</param>
+/// <param name="RecordedAt">When the router recorded it.</param>
+/// <param name="Offset">Start of its frame in the storage of its topic.</param>
+/// <param name="Size">Length of its frame, in bytes.</param>
+internal readonly record struct ReplayEntry(
+    long Position, long Sequence, Guid Producer, MessageTypeId MessageType, Timestamp RecordedAt, int Offset, int Size);

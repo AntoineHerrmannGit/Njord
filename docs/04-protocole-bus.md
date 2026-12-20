@@ -316,7 +316,7 @@ Fixées le 20/12/2026, pour le bus entre deux processus : au moins **100 000 év
 
 ### 10.2 Résultats du 20/12/2026
 
-Poste : AMD Ryzen 9 9900X (12 cœurs, 24 threads), 62 Go, Windows 11, .NET 10.0.16, Release, ramasse-miettes de station de travail (le réglage par défaut).
+Poste : AMD Ryzen 9 9900X (12 cœurs, 24 threads), 62 Go, Windows 11, .NET 10.0.16, Release.
 
 **Mesures fines** (moyennes) :
 
@@ -327,27 +327,40 @@ Poste : AMD Ryzen 9 9900X (12 cœurs, 24 threads), 62 Go, Windows 11, .NET 10.0.
 | Routage d'une commande vers un seul gestionnaire (arbre) | 62 à 69 ns, sans allocation |
 | Écriture / lecture d'une cotation | 9 ns / 12 ns, sans allocation |
 | Écriture / lecture d'une trame d'événement | 14 ns / 42 ns (168 octets alloués à la lecture) |
-| Routage seul / enregistrement pour le rejeu et routage (tampon plein) | 42 ns / 195 ns |
+| Routage seul / enregistrement pour le rejeu et routage (tampon plein) | 48 ns / 156 ns, sans allocation au-delà de la trame reçue (avant correctif : 195 ns, et des objets promus jusqu'en génération 2) |
 | Livraison seule / suivi des numéros et livraison (client) | 14 ns / 39 ns |
 | Mémoire des commandes pleine : nouvelle commande / copie reconnue | 200 ns (96 octets alloués) / 30 ns |
 
-**Bout en bout**, du publieur à l'abonné par le routeur, latences en µs :
+**Bout en bout**, du publieur à l'abonné par le routeur, latences en µs. Le routeur tourne comme le Host (GC serveur, tampon de rejeu en octets, §10.4) ; l'abonné et le publieur gardent le GC de station de travail :
 
 | Scénario | Reçus par seconde | p50 | p90 | p99 | p99,9 | Pauses du GC du routeur |
 |---|---:|---:|---:|---:|---:|---|
-| Débit, au plus vite (1 000 000 événements) | 544 000 à 616 000 | (file d'attente) | | | | 254 ms |
-| 10 000 événements/s (100 000 mesurés) | 10 000 | 38 | 50 | 100 à 137 | 10 700 | 42 ms (4 collections) |
-| 100 000 événements/s (1 000 000 mesurés) | 100 000 | 33 à 35 | 55 | 11 800 | 15 200 | 383 ms (39 collections de génération 1, 13 de génération 2) |
+| Débit, au plus vite (1 000 000 événements) | 616 000 à 707 000 | (file d'attente) | | | | 8 à 12 ms |
+| 10 000 événements/s (100 000 mesurés) | 10 000 | 32 | 46 | 83 à 105 | 205 à 412 | 2 à 6 ms |
+| 100 000 événements/s (1 000 000 mesurés) | 100 000 | 32 à 34 | 50 | 77 à 90 | 142 à 298 | 7 à 19 ms, en collections courtes |
 
-Au plus vite, la latence ne mesure que l'attente dans les files : elle n'a pas de sens.
+Au plus vite, la latence ne mesure que l'attente dans les files : elle n'a pas de sens. Les fourchettes viennent de plusieurs passages.
+
+Avant correctif (tampon de rejeu en objets, GC de station de travail partout) :
+
+| Scénario | p50 | p99 | p99,9 | Pauses du GC du routeur |
+|---|---:|---:|---:|---|
+| 10 000 événements/s | 38 | 100 à 137 | 10 700 | 42 ms (4 collections) |
+| 100 000 événements/s | 33 à 35 | 11 800 | 15 200 | 383 ms (39 collections de génération 1, 13 de génération 2) |
 
 ### 10.3 Analyse
 
 - **Arbre de routage** : son coût ne dépend pas du nombre d'abonnements (41 ns de 100 à 10 000), alors que le parcours de la liste croît linéairement (97 µs à 10 000). **Aucun index supplémentaire n'est justifié.**
-- **Débit** : plus de 500 000 événements par seconde, au-delà de la cible de 100 000.
-- **Médiane** : environ 35 µs. Un événement traverse trois processus et passe six fois d'un thread à un autre (file d'envoi, écriture sur le socket, lecture, file de chaque abonnement). Chaque réveil d'un thread en attente coûte quelques microsecondes. Le routage et la sérialisation ne comptent que pour moins d'une microseconde.
-- **Queue de distribution** : les pics de 10 à 15 ms viennent des **pauses du ramasse-miettes du routeur**. Son tampon de rejeu garde jusqu'à 100 000 événements vivants (1 000 par sujet), sous forme d'objets : chaque collection doit les promouvoir, et chacune coûte environ 10 ms. Les autres processus ne marquent presque pas de pause. Essais : le GC serveur fait tomber le p99 à 100 000 événements/s à 0,35 ms, mais chaque pause dure toujours environ 10 ms. Un budget de génération 0 plus grand espace les collections, mais les allonge.
-- **Cible de 10 µs au p99** : **non tenue**, de loin : la médiane seule est à 35 µs. Avec une conception asynchrone, chaque saut de thread attend un réveil. Pour l'atteindre, chaque processus devrait consacrer des threads qui tournent sans jamais dormir. Le chemin critique (`NF-01`) reste dans un seul processus, sans IPC ([02-architecture.md](02-architecture.md) §1, principe 2).
+- **Débit** : plus de 600 000 événements par seconde, au-delà de la cible de 100 000.
+- **Médiane** : environ 32 µs. Un événement traverse trois processus et passe six fois d'un thread à un autre (file d'envoi, écriture sur le socket, lecture, file de chaque abonnement). Chaque réveil d'un thread en attente coûte quelques microsecondes. Le routage et la sérialisation ne comptent que pour moins d'une microseconde.
+- **Queue de distribution, avant correctif** : les pics de 10 à 15 ms venaient des **pauses du ramasse-miettes du routeur**. Son tampon de rejeu gardait jusqu'à 100 000 événements vivants (1 000 par sujet), sous forme d'objets (entrée, trame, sujet) : chaque collection devait les promouvoir, pour environ 10 ms chacune. Les autres processus ne marquaient presque pas de pause. Le GC serveur seul faisait tomber le p99 à 0,35 ms, mais chaque pause durait toujours environ 10 ms.
+- **Après correctif** : le p99 à 100 000 événements/s passe de 11,8 ms à **moins de 90 µs**, le p99,9 de 15 ms à moins de 0,3 ms. Le GC serveur du routeur ne change plus rien de mesurable, ni en bien ni en mal : ses collections sont devenues courtes.
+- **Cible de 10 µs au p99** : **non tenue**, de loin : la médiane seule est à 32 µs, et le p99 à 80 µs environ. Avec une conception asynchrone, chaque saut de thread attend un réveil. Pour l'atteindre, chaque processus devrait consacrer des threads qui tournent sans jamais dormir. Le chemin critique (`NF-01`) reste dans un seul processus, sans IPC ([02-architecture.md](02-architecture.md) §1, principe 2).
+
+### 10.4 Correctifs
+
+- **Tampon de rejeu en octets** : chaque sujet écrit les trames de ses événements les unes après les autres dans son propre anneau d'octets, qui grandit au besoin et se réduit quand il se vide. L'index de chaque événement est une structure sans référence. Comme chaque éviction retire le plus ancien événement d'un sujet, chaque sujet est une file. Les sujets sont classés par ancienneté de leur premier événement pour trouver le plus ancien de tout le tampon. Le ramasse-miettes ne voit plus que deux tableaux par sujet, quel que soit le nombre d'événements. Une trame rejouée est copiée hors de l'anneau. La mémoire réelle d'un sujet peut atteindre environ quatre fois ses octets vivants (croissance par doublement, réduction au quart) ; la borne de 256 Mio compte les octets vivants.
+- **GC serveur dans le Host** : réglé dans le projet du Host. DATAS adapte le nombre de tas à la charge.
 
 ---
 

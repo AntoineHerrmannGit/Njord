@@ -37,6 +37,10 @@ internal sealed class PeerProcess : IAsyncDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+
+        // The peers stand for the other processes of the desk, which keep the workstation GC; only the router runs
+        // as the Host does.
+        start.Environment["DOTNET_gcServer"] = "0";
         var executable = Environment.ProcessPath ?? throw new InvalidOperationException("The path of the running executable is unknown.");
         start.FileName = executable;
         var isRunByTheDotnetHost = Path.GetFileNameWithoutExtension(executable) == "dotnet";

@@ -5,6 +5,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Njord.Host</RootNamespace>
+    <!-- Server GC: the router keeps every client's queue and the replay buffer; workstation collections paused it for
+         about 10 ms each under load (docs/04-protocole-bus.md §10). DATAS sizes the heaps to the load. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

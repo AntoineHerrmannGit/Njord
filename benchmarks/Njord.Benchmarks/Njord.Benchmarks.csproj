@@ -5,7 +5,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <RootNamespace>Njord.Benchmarks</RootNamespace>
-    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- As the Host, whose router the end-to-end measure runs: its peers inherit it. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
   </PropertyGroup>
 
   <ItemGroup>

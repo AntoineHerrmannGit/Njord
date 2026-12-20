@@ -9,21 +9,26 @@ namespace Njord.Bus.Routing;
 /// §9.9). Nothing goes to disk: the source of truth stays the service owning the data. The oldest event leaves first,
 /// as soon as its topic holds too many events, or the buffer too many bytes, or once it is too old. The buffer never
 /// guesses what a client missed: the client says where it stands, and the buffer answers with what it still has and
-/// what is gone for good.
+/// what is gone for good. The events lie as bytes in their topic (<see cref="ReplayTopic"/>), never as objects: the
+/// garbage collector has nothing to walk however many events are kept (docs/04-protocole-bus.md §10.4).
 /// </summary>
 internal sealed class ReplayBuffer
 {
-    /// <summary>Evicted entries left in the arrival queue, past which it is rebuilt without them.</summary>
-    private const int CompactionThreshold = 1024;
-
     private const long NanosecondsPerTick = 100;
 
     private readonly BusReplayLimits _limits;
     private readonly Timestamp _startedAt;
     private readonly Lock _gate = new();
     private readonly Dictionary<ProducerTopic, ReplayHistory> _histories = [];
-    private readonly Dictionary<BusTopic, Queue<ReplayEntry>> _topics = [];
-    private Queue<ReplayEntry> _arrivals = new();
+    private readonly Dictionary<BusTopic, ReplayTopic> _topics = [];
+
+    /// <summary>
+    /// The topics holding events, by the position of their oldest event: the oldest event of the buffer is the
+    /// oldest of the first topic. A topic whose oldest event left by the bound of its topic keeps its former place
+    /// until it comes first, and is then put back where it belongs; a topic emptied is dropped once it comes first.
+    /// </summary>
+    private readonly PriorityQueue<ReplayTopic, long> _oldestFirst = new();
+
     private long _lastPosition;
     private long _bytes;
     private int _liveEntries;
@@ -51,82 +56,87 @@ internal sealed class ReplayBuffer
         lock (_gate)
         {
             EvictOlderThan(now);
-            if (!_histories.TryGetValue(source, out var history))
+            if (!_histories.ContainsKey(source))
             {
-                history = new ReplayHistory(source, envelope.Sequence);
-                _histories[source] = history;
+                _histories[source] = new ReplayHistory(source, envelope.Sequence);
             }
 
             if (!_topics.TryGetValue(envelope.Topic, out var topic))
             {
-                topic = new Queue<ReplayEntry>();
+                topic = new ReplayTopic(envelope.Topic);
                 _topics[envelope.Topic] = topic;
             }
 
-            var entry = new ReplayEntry(frame, ++_lastPosition, now, BusFrameCodec.GetSize(frame));
-            history.Entries.Enqueue(entry);
-            topic.Enqueue(entry);
-            _arrivals.Enqueue(entry);
-            _bytes += entry.Size;
+            var size = BusFrameCodec.GetSize(frame);
+            var isFirstOfItsTopic = topic.Count == 0;
+            topic.Append(frame, ++_lastPosition, now, size);
+            if (isFirstOfItsTopic)
+            {
+                _oldestFirst.Enqueue(topic, _lastPosition);
+            }
+
+            _bytes += size;
             _liveEntries++;
 
             if (topic.Count > _limits.MaximumEventsPerTopic)
             {
-                Evict(topic.Peek());
+                EvictOldestOf(topic);
             }
 
             while (_bytes > _limits.MaximumBytes && _liveEntries > 1)
             {
-                Evict(OldestLiveEntry());
+                EvictOldestOf(TopicOfTheOldestEvent());
             }
-
-            CompactIfNeeded();
         }
     }
 
     private void EvictOlderThan(Timestamp now)
     {
         var oldestKept = now - new TimeSpanNs(_limits.MaximumAge.Ticks * NanosecondsPerTick);
-        while (_liveEntries > 0 && OldestLiveEntry().RecordedAt < oldestKept)
+        while (_liveEntries > 0)
         {
-            Evict(OldestLiveEntry());
+            var topic = TopicOfTheOldestEvent();
+            if (topic.Oldest.RecordedAt >= oldestKept)
+            {
+                return;
+            }
+
+            EvictOldestOf(topic);
         }
     }
 
-    /// <summary>Evicts <paramref name="entry"/>, the oldest of its topic and of its producer on that topic.</summary>
-    private void Evict(ReplayEntry entry)
+    /// <summary>Evicts the oldest event of <paramref name="topic"/>, the oldest of its producer on that topic too.</summary>
+    private void EvictOldestOf(ReplayTopic topic)
     {
-        var envelope = entry.Frame!.Envelope;
-        var topic = _topics[envelope.Topic];
-        topic.Dequeue();
+        var entry = topic.RemoveOldest();
         if (topic.Count == 0)
         {
-            _topics.Remove(envelope.Topic);
+            _topics.Remove(topic.Topic);
         }
 
-        _histories[new ProducerTopic(envelope.Producer, envelope.Topic)].EvictOldest(entry);
-        entry.Evict();
+        _histories[new ProducerTopic(entry.Producer, topic.Topic)].Evicted(entry);
         _bytes -= entry.Size;
         _liveEntries--;
     }
 
-    private ReplayEntry OldestLiveEntry()
+    /// <summary>The topic of the oldest event kept; at least one event must be kept.</summary>
+    private ReplayTopic TopicOfTheOldestEvent()
     {
-        while (_arrivals.Peek().IsEvicted)
+        while (true)
         {
-            _arrivals.Dequeue();
-        }
-
-        return _arrivals.Peek();
-    }
-
-    /// <summary>Drops the entries evicted by the bound of their topic, once they outnumber the live ones.</summary>
-    private void CompactIfNeeded()
-    {
-        var evicted = _arrivals.Count - _liveEntries;
-        if (evicted > CompactionThreshold && evicted > _liveEntries)
-        {
-            _arrivals = new Queue<ReplayEntry>(_arrivals.Where(entry => !entry.IsEvicted));
+            _oldestFirst.TryPeek(out var topic, out var position);
+            if (topic!.Count == 0)
+            {
+                _oldestFirst.Dequeue();
+            }
+            else if (topic.Oldest.Position != position)
+            {
+                _oldestFirst.DequeueEnqueue(topic, topic.Oldest.Position);
+            }
+            else
+            {
+                return topic;
+            }
         }
     }
 
@@ -146,7 +156,7 @@ internal sealed class ReplayBuffer
             known[position.Source] = position.LastSequence;
         }
 
-        var entries = new List<ReplayEntry>();
+        var selected = new List<(long Position, byte[] Frame)>();
         var gaps = new List<BusGap>();
         lock (_gate)
         {
@@ -157,20 +167,22 @@ internal sealed class ReplayBuffer
                 gaps.Add(BusGap.Anything);
             }
 
+            foreach (var topic in _topics.Values)
+            {
+                if (route.Pattern.Matches(topic.Topic))
+                {
+                    CollectEntries(topic, route, request, known, selected);
+                }
+            }
+
             foreach (var history in _histories.Values)
             {
-                if (!route.Pattern.Matches(history.Source.Topic))
-                {
-                    continue;
-                }
-
                 var isListed = known.TryGetValue(history.Source, out var lastSequence);
-                if (!isListed && request.OnlyListed)
+                if (!route.Pattern.Matches(history.Source.Topic) || (!isListed && request.OnlyListed))
                 {
                     continue;
                 }
 
-                CollectEntries(history, route, lastSequence, request.Since, entries);
                 var gap = MissingOf(history, lastSequence, request.Since);
                 if (gap != null)
                 {
@@ -189,18 +201,32 @@ internal sealed class ReplayBuffer
             }
         }
 
-        entries.Sort((left, right) => left.Position.CompareTo(right.Position));
-        return new ReplayOutcome(entries.Select(entry => entry.Frame!).ToList(), gaps);
+        selected.Sort((left, right) => left.Position.CompareTo(right.Position));
+        var frames = new List<BusFrame>(selected.Count);
+        foreach (var (_, frame) in selected)
+        {
+            frames.Add(BusFrameCodec.Read(frame));
+        }
+
+        return new ReplayOutcome(frames, gaps);
     }
 
-    private static void CollectEntries(ReplayHistory history, SubscriptionRoute route, long lastSequence, Timestamp since, List<ReplayEntry> entries)
+    private static void CollectEntries(
+        ReplayTopic topic, SubscriptionRoute route, ReplayRequest request, Dictionary<ProducerTopic, long> known, List<(long Position, byte[] Frame)> selected)
     {
-        foreach (var entry in history.Entries)
+        for (var index = 0; index < topic.Count; index++)
         {
-            var isMissed = entry.Sequence > lastSequence && entry.RecordedAt >= since;
-            if (isMissed && route.Accepts(entry.Frame!.Envelope))
+            var entry = topic.At(index);
+            var isListed = known.TryGetValue(new ProducerTopic(entry.Producer, topic.Topic), out var lastSequence);
+            if (!isListed && request.OnlyListed)
             {
-                entries.Add(entry);
+                continue;
+            }
+
+            var isMissed = entry.Sequence > lastSequence && entry.RecordedAt >= request.Since;
+            if (isMissed && route.Accepts(MessageKind.Event, entry.MessageType, topic.Topic))
+            {
+                selected.Add((entry.Position, topic.CopyOf(entry)));
             }
         }
     }
