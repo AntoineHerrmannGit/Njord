@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 2 (20/12/2026) : sérialisation des messages, sujets, enveloppe et routage. Le transport sur sockets et la connexion suivront. |
+| **Statut** | Version 3 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage et transport sur sockets Unix. La poignée de main et la fiabilité suivront. |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -159,8 +159,59 @@ La réponse à une commande est un `CommandAcknowledgement`. Celle d'une requêt
 
 ---
 
-## 9. À venir
+## 9. Transport sur sockets Unix
 
-- **Transport** : trames préfixées par leur longueur sur les sockets Unix, lues avec `System.IO.Pipelines`.
-- **Protocole de connexion** : poignée de main avec comparaison des empreintes, abonnements, heartbeats.
-- **Fiabilité** : tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.
+Le routeur du Host écoute sur un **socket Unix**, le même mécanisme sous Windows (10 1803 et plus) et sous Linux. Chaque processus y ouvre une connexion par `SocketBusConnector` ; le routeur est `SocketBusRouter`. Le routeur en mémoire (`InMemoryBusHub`) suit exactement les mêmes règles, sans socket.
+
+### 9.1 Adresse
+
+- Un socket Unix est adressé par un **chemin de fichier** : un fichier spécial et vide, créé par le routeur à son démarrage, par lequel les processus se connectent. Aucune donnée n'y est écrite ; les droits du dossier décident qui peut se connecter.
+- Chemin par défaut, configurable : `%LOCALAPPDATA%\Njord\bus.sock` sous Windows, `~/.local/share/Njord/bus.sock` sous Linux (`BusSocketPath.Default`). Le système limite ce chemin à 107 octets UTF-8 : un chemin plus long est refusé au démarrage, avec un message qui demande d'en configurer un plus court.
+- Un fichier laissé par un routeur arrêté brutalement est supprimé au démarrage, après avoir vérifié qu'aucun routeur ne répond derrière. Un second routeur sur le même chemin est refusé. Le routeur supprime son fichier à l'arrêt.
+
+### 9.2 Messages du socket
+
+Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
+
+| Champ | Encodage |
+|---|---|
+| Longueur | `uint32` : nombre d'octets qui suivent, 16 Mio au plus (au-delà, le flux est considéré comme corrompu et la connexion fermée) |
+| Code | `uint8`, voir ci-dessous |
+| Champs du code | selon le code |
+
+| Code | Sens | Message | Champs |
+|---|---|---|---|
+| 1 | client → routeur | `Publish` : trame à router | la trame (§7) |
+| 2 | routeur → client | `Deliver` : trame pour un abonnement | identifiant de l'abonnement (`int64`), la trame |
+| 3 | client → routeur | `Subscribe` | identifiant (`int64`), nature (`uint8`), type de message (`uint16`, 0 pour tout type), motif (chaîne) |
+| 4 | client → routeur | `Unsubscribe` | identifiant de l'abonnement (`int64`) |
+| 5 | client → routeur | `Flush` | identifiant (`int64`) |
+| 6 | routeur → client | `Flushed` | identifiant du `Flush` (`int64`) |
+
+- Le routeur traite les messages d'un client un par un, dans l'ordre d'arrivée. Un abonnement est donc actif pour tout ce que ce client envoie ensuite ; `Flush` / `Flushed` permet d'attendre que le routeur ait tout traité (`IMessageBus.FlushAsync`), par exemple avant qu'un service s'annonce prêt.
+- Une trame qui correspond à plusieurs abonnements d'un même client lui est envoyée une fois par abonnement.
+- Un message malformé ou inattendu (code inconnu, code réservé à l'autre sens) ferme la connexion.
+
+### 9.3 Écriture et lecture
+
+- Chaque connexion a une **file d'envoi** et deux boucles : la lecture découpe les messages avec `System.IO.Pipelines` ; l'écriture vide la file puis ne vide le tampon du socket que lorsque la file est vide. Sous charge, des centaines de messages partent en un seul appel système ; au calme, chaque message part aussitôt.
+- Envoyer ne bloque jamais : un client lent ne ralentit ni le routeur ni les autres clients. La file d'envoi est **non bornée pour le moment** ; une borne sera ajoutée avec la fiabilité.
+- Si le routeur s'arrête, le client le journalise et tout envoi échoue par une `IOException` explicite ; la reconnexion viendra avec la fiabilité.
+
+### 9.4 Arrêt propre d'un client
+
+Un client qui s'arrête (`BusClient.DisposeAsync`), ou qui abandonne un seul abonnement, ne perd rien de ce qui lui a déjà été routé. L'ordre est :
+
+1. **Désabonnement** : le routeur cesse de lui router des messages ; les commandes suivantes vont aux autres gestionnaires.
+2. **Flush** : une fois le désabonnement traité par le routeur, plus rien de nouveau n'arrive.
+3. **Fermeture** : les gestionnaires traitent les messages déjà en file, puis s'arrêtent. Passé un délai de 5 secondes, le gestionnaire est annulé et le reste de la file abandonné, avec un journal.
+4. **Déconnexion** : la connexion est fermée ; les commandes et requêtes encore en attente de réponse sont annulées.
+
+Un gestionnaire encore en cours peut donc toujours envoyer sa réponse. Si le routeur est déjà perdu, une réponse impossible à envoyer est journalisée, sans interrompre l'arrêt.
+
+---
+
+## 10. À venir
+
+- **Protocole de connexion** : poignée de main avec comparaison des empreintes, heartbeats.
+- **Fiabilité** : reconnexion, borne des files d'envoi, tampon de rejeu par sujet, snapshot, renvoi des commandes avec clé d'idempotence.

@@ -13,4 +13,13 @@ internal static partial class BusClientLog
 
     [LoggerMessage(EventId = 1003, Level = LogLevel.Warning, Message = "Invalid reply to a message sent on '{Topic}'")]
     public static partial void InvalidReply(ILogger logger, string topic, Exception exception);
+
+    [LoggerMessage(EventId = 1004, Level = LogLevel.Warning, Message = "The reply of a responder of '{Pattern}' could not be sent: the connection to the router is closed")]
+    public static partial void ReplyNotSent(ILogger logger, string pattern, Exception exception);
+
+    [LoggerMessage(EventId = 1005, Level = LogLevel.Warning, Message = "A subscription to '{Pattern}' stopped before processing all its queued messages within {DrainTimeout}: the rest were dropped")]
+    public static partial void SubscriptionNotDrained(ILogger logger, string pattern, TimeSpan drainTimeout);
+
+    [LoggerMessage(EventId = 1006, Level = LogLevel.Warning, Message = "The router did not confirm the unsubscriptions before stopping; subscriptions stop anyway")]
+    public static partial void FlushBeforeStoppingFailed(ILogger logger, Exception exception);
 }

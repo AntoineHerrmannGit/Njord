@@ -6,13 +6,13 @@ namespace Njord.Bus.InMemory;
 /// <summary>The connection of one client to an <see cref="InMemoryBusHub"/>: frames are routed synchronously.</summary>
 internal sealed class InMemoryConnection : IBusConnection
 {
-    private readonly InMemoryBusHub _hub;
+    private readonly BusRouter _router;
     private readonly IFrameReceiver _receiver;
     private bool _isClosed;
 
-    public InMemoryConnection(InMemoryBusHub hub, IFrameReceiver receiver)
+    public InMemoryConnection(BusRouter router, IFrameReceiver receiver)
     {
-        _hub = hub;
+        _router = router;
         _receiver = receiver;
     }
 
@@ -21,7 +21,7 @@ internal sealed class InMemoryConnection : IBusConnection
         ArgumentNullException.ThrowIfNull(frame);
         ObjectDisposedException.ThrowIf(_isClosed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        _hub.Dispatch(frame);
+        _router.Dispatch(frame);
         return ValueTask.CompletedTask;
     }
 
@@ -29,16 +29,23 @@ internal sealed class InMemoryConnection : IBusConnection
     {
         ArgumentNullException.ThrowIfNull(route);
         ObjectDisposedException.ThrowIf(_isClosed, this);
-        _hub.Subscribe(_receiver, route);
+        _router.Subscribe(_receiver, route);
     }
 
     public void Unsubscribe(long subscriptionId)
-        => _hub.Unsubscribe(_receiver, subscriptionId);
+        => _router.Unsubscribe(_receiver, subscriptionId);
+
+    /// <summary>Completes at once: routing in memory is synchronous.</summary>
+    public ValueTask FlushAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return ValueTask.CompletedTask;
+    }
 
     public ValueTask DisposeAsync()
     {
         _isClosed = true;
-        _hub.Disconnect(_receiver);
+        _router.Disconnect(_receiver);
         return ValueTask.CompletedTask;
     }
 }

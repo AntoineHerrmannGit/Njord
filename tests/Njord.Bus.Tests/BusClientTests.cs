@@ -27,10 +27,10 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Event_reaches_every_subscription_whose_pattern_matches()
     {
         // Given
-        var publisher = _bus.Connect();
-        var byInstrument = Collect<PriceChanged>(_bus.Connect(), "md.quote.1842");
-        var allQuotes = Collect<PriceChanged>(_bus.Connect(), "md.quote.*");
-        var otherInstrument = Collect<PriceChanged>(_bus.Connect(), "md.quote.7");
+        var publisher = await _bus.ConnectAsync();
+        var byInstrument = Collect<PriceChanged>((await _bus.ConnectAsync()), "md.quote.1842");
+        var allQuotes = Collect<PriceChanged>((await _bus.ConnectAsync()), "md.quote.*");
+        var otherInstrument = Collect<PriceChanged>((await _bus.ConnectAsync()), "md.quote.7");
 
         // When
         await publisher.PublishAsync(_quote1842, new PriceChanged(1), CancellationToken.None);
@@ -47,8 +47,8 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Subscription_receives_only_its_message_type()
     {
         // Given
-        var publisher = _bus.Connect();
-        var prices = Collect<PriceChanged>(_bus.Connect(), "md.>");
+        var publisher = await _bus.ConnectAsync();
+        var prices = Collect<PriceChanged>((await _bus.ConnectAsync()), "md.>");
 
         // When
         await publisher.PublishAsync(_quote1842, new VolumeChanged(10), CancellationToken.None);
@@ -63,9 +63,9 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Events_of_a_producer_arrive_in_order_numbered_by_topic()
     {
         // Given
-        var publisher = _bus.Connect();
+        var publisher = await _bus.ConnectAsync();
         var received = new Inbox<(int Value, long Sequence)>();
-        _bus.Connect().Subscribe<PriceChanged>(new TopicPattern("md.quote.*"), DeliveryMode.EveryMessage, (price, context, _) =>
+        (await _bus.ConnectAsync()).Subscribe<PriceChanged>(new TopicPattern("md.quote.*"), DeliveryMode.EveryMessage, (price, context, _) =>
         {
             received.Add((price.Value, context.Sequence));
             return ValueTask.CompletedTask;
@@ -84,9 +84,9 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Failing_handler_does_not_stop_its_subscription()
     {
         // Given
-        var publisher = _bus.Connect();
+        var publisher = await _bus.ConnectAsync();
         var received = new Inbox<int>();
-        _bus.Connect().Subscribe<PriceChanged>(new TopicPattern("md.>"), DeliveryMode.EveryMessage, (price, _, _) =>
+        (await _bus.ConnectAsync()).Subscribe<PriceChanged>(new TopicPattern("md.>"), DeliveryMode.EveryMessage, (price, _, _) =>
         {
             if (price.Value == 1)
             {
@@ -137,11 +137,11 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Request_is_answered_by_its_responder()
     {
         // Given
-        _bus.Connect().Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (request, _, _) =>
+        (await _bus.ConnectAsync()).Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (request, _, _) =>
             ValueTask.FromResult(new SquareReply(request.Value * request.Value)));
 
         // When
-        var result = await _bus.Connect().RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
+        var result = await (await _bus.ConnectAsync()).RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
 
         // Then
         Assert.Equal(ReplyStatus.Replied, result.Status);
@@ -152,7 +152,7 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Request_without_responder_fails_at_once()
     {
         // When
-        var result = await _bus.Connect().RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
+        var result = await (await _bus.ConnectAsync()).RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
 
         // Then
         Assert.Equal(ReplyStatus.NoResponder, result.Status);
@@ -165,10 +165,10 @@ public sealed class BusClientTests : IAsyncLifetime
     {
         // Given a responder that never answers
         var neverAnswered = new TaskCompletionSource<SquareReply>();
-        _bus.Connect().Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (_, _, _) => new ValueTask<SquareReply>(neverAnswered.Task));
+        (await _bus.ConnectAsync()).Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (_, _, _) => new ValueTask<SquareReply>(neverAnswered.Task));
 
         // When the timeout elapses
-        var pending = _bus.Connect().RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
+        var pending = (await _bus.ConnectAsync()).RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
         _bus.Time.Advance(_timeout);
         var result = await pending;
 
@@ -181,11 +181,11 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Failing_responder_is_reported_to_the_sender()
     {
         // Given
-        _bus.Connect().Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (_, _, _) =>
+        (await _bus.ConnectAsync()).Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (_, _, _) =>
             throw new InvalidOperationException("Overflow"));
 
         // When
-        var result = await _bus.Connect().RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
+        var result = await (await _bus.ConnectAsync()).RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(12), _timeout, CancellationToken.None);
 
         // Then
         Assert.Equal(ReplyStatus.Failed, result.Status);
@@ -200,9 +200,9 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Command_is_acknowledged_by_its_handler()
     {
         // Given a handler that rejects unnamed jobs
-        _bus.Connect().Handle<RunJob>(new TopicPattern("worker.run"), (job, _, _) =>
+        (await _bus.ConnectAsync()).Handle<RunJob>(new TopicPattern("worker.run"), (job, _, _) =>
             ValueTask.FromResult(job.Name.Length == 0 ? CommandAcknowledgement.Rejected("A job needs a name.") : CommandAcknowledgement.Accepted));
-        var sender = _bus.Connect();
+        var sender = await _bus.ConnectAsync();
 
         // When
         var accepted = await sender.SendAsync(_jobs, new RunJob("backtest"), _timeout, CancellationToken.None);
@@ -220,9 +220,9 @@ public sealed class BusClientTests : IAsyncLifetime
         // Given two workers handling the same commands
         var first = new Inbox<string>();
         var second = new Inbox<string>();
-        _bus.Connect().Handle<RunJob>(new TopicPattern("worker.run"), Worker(first));
-        _bus.Connect().Handle<RunJob>(new TopicPattern("worker.run"), Worker(second));
-        var sender = _bus.Connect();
+        (await _bus.ConnectAsync()).Handle<RunJob>(new TopicPattern("worker.run"), Worker(first));
+        (await _bus.ConnectAsync()).Handle<RunJob>(new TopicPattern("worker.run"), Worker(second));
+        var sender = await _bus.ConnectAsync();
 
         // When four jobs are sent
         foreach (var name in new[] { "a", "b", "c", "d" })
@@ -243,12 +243,12 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Disposed_responder_no_longer_answers()
     {
         // Given
-        var responder = _bus.Connect().Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (request, _, _) =>
+        var responder = (await _bus.ConnectAsync()).Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (request, _, _) =>
             ValueTask.FromResult(new SquareReply(request.Value)));
 
         // When
         await responder.DisposeAsync();
-        var result = await _bus.Connect().RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(1), _timeout, CancellationToken.None);
+        var result = await (await _bus.ConnectAsync()).RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(1), _timeout, CancellationToken.None);
 
         // Then
         Assert.Equal(ReplyStatus.NoResponder, result.Status);
@@ -258,13 +258,13 @@ public sealed class BusClientTests : IAsyncLifetime
     public async Task Disconnected_client_leaves_no_subscription_behind()
     {
         // Given
-        var responding = _bus.Connect();
+        var responding = await _bus.ConnectAsync();
         responding.Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (request, _, _) =>
             ValueTask.FromResult(new SquareReply(request.Value)));
 
         // When
         await responding.DisposeAsync();
-        var result = await _bus.Connect().RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(1), _timeout, CancellationToken.None);
+        var result = await (await _bus.ConnectAsync()).RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(1), _timeout, CancellationToken.None);
 
         // Then
         Assert.Equal(ReplyStatus.NoResponder, result.Status);
@@ -297,11 +297,11 @@ public sealed class BusClientTests : IAsyncLifetime
     /// </summary>
     private async Task<List<int>> PublishWhileHandlerIsBusyAsync(DeliveryMode mode)
     {
-        var publisher = _bus.Connect();
+        var publisher = await _bus.ConnectAsync();
         var busy = new TaskCompletionSource();
         var release = new TaskCompletionSource();
         var received = new Inbox<int>();
-        _bus.Connect().Subscribe<PriceChanged>(new TopicPattern("md.quote.*"), mode, async (price, _, _) =>
+        (await _bus.ConnectAsync()).Subscribe<PriceChanged>(new TopicPattern("md.quote.*"), mode, async (price, _, _) =>
         {
             received.Add(price.Value);
             if (price.Value == 1)

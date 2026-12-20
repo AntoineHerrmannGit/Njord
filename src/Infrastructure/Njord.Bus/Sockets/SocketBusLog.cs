@@ -1,0 +1,28 @@
+using Microsoft.Extensions.Logging;
+
+namespace Njord.Bus.Sockets;
+
+/// <summary>Log messages of the bus over sockets.</summary>
+internal static partial class SocketBusLog
+{
+    [LoggerMessage(EventId = 2001, Level = LogLevel.Information, Message = "Bus router listening on '{SocketPath}'.")]
+    public static partial void RouterStarted(ILogger logger, string socketPath);
+
+    [LoggerMessage(EventId = 2002, Level = LogLevel.Warning, Message = "Removed the socket '{SocketPath}' left by a router that stopped abruptly.")]
+    public static partial void StaleSocketRemoved(ILogger logger, string socketPath);
+
+    [LoggerMessage(EventId = 2003, Level = LogLevel.Information, Message = "Bus client {ClientNumber} connected.")]
+    public static partial void ClientConnected(ILogger logger, long clientNumber);
+
+    [LoggerMessage(EventId = 2004, Level = LogLevel.Information, Message = "Bus client {ClientNumber} disconnected.")]
+    public static partial void ClientDisconnected(ILogger logger, long clientNumber);
+
+    [LoggerMessage(EventId = 2005, Level = LogLevel.Warning, Message = "Bus client {ClientNumber} disconnected after a failure.")]
+    public static partial void ClientFailed(ILogger logger, long clientNumber, Exception exception);
+
+    [LoggerMessage(EventId = 2006, Level = LogLevel.Error, Message = "Bus router stopped accepting clients on '{SocketPath}'.")]
+    public static partial void AcceptFailed(ILogger logger, string socketPath, Exception exception);
+
+    [LoggerMessage(EventId = 2007, Level = LogLevel.Error, Message = "Lost the connection to the bus router on '{SocketPath}'.")]
+    public static partial void RouterLost(ILogger logger, string socketPath, Exception? exception);
+}

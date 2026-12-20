@@ -20,9 +20,9 @@ internal sealed class BusFixture : IAsyncDisposable
 
     public InMemoryBusHub Hub { get; }
 
-    public BusClient Connect()
+    public async Task<BusClient> ConnectAsync()
     {
-        var client = new BusClient(Hub, Clock, Time, NullLogger<BusClient>.Instance);
+        var client = await BusClient.ConnectAsync(Hub, Clock, Time, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
         _clients.Add(client);
         return client;
     }

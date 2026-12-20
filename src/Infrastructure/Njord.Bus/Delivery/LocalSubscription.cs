@@ -7,7 +7,7 @@ namespace Njord.Bus.Delivery;
 /// A subscription inside a client: its queue and the loop that hands its frames to the handler, one at a time and in
 /// order, so that a slow handler delays only its own subscription.
 /// </summary>
-internal sealed class LocalSubscription : IAsyncDisposable
+internal sealed class LocalSubscription : IDisposable
 {
     private readonly ISubscriptionQueue _queue;
     private readonly Func<BusFrame, CancellationToken, ValueTask> _handle;
@@ -30,28 +30,42 @@ internal sealed class LocalSubscription : IAsyncDisposable
     public void Enqueue(BusFrame frame)
         => _queue.Enqueue(frame);
 
-    public async ValueTask DisposeAsync()
+    /// <summary>
+    /// Stops once the handler has processed the frames already queued, within <paramref name="drainTimeout"/>. Past it,
+    /// the handler is cancelled and the frames left are dropped: returns false. Never waits longer, even for a handler
+    /// that ignores its cancellation.
+    /// </summary>
+    public async Task<bool> StopAsync(TimeSpan drainTimeout, TimeProvider timeProvider)
     {
-        await _stopping.CancelAsync().ConfigureAwait(false);
+        _queue.Complete();
+        var isDrained = true;
         try
         {
-            await _loop.ConfigureAwait(false);
+            await _loop.WaitAsync(drainTimeout, timeProvider).ConfigureAwait(false);
         }
-        catch (OperationCanceledException)
+        catch (TimeoutException)
         {
-            // The loop ends by cancellation: this is the normal way to stop it.
+            isDrained = false;
         }
 
-        _stopping.Dispose();
+        await _stopping.CancelAsync().ConfigureAwait(false);
+        return isDrained;
     }
+
+    /// <summary>Releases the cancellation of the handler, once stopped: a handler still running sees it cancelled.</summary>
+    public void Dispose()
+        => _stopping.Dispose();
 
     private async Task RunAsync()
     {
         var cancellationToken = _stopping.Token;
-        while (!cancellationToken.IsCancellationRequested)
+        while (await _queue.WaitToDequeueAsync(cancellationToken).ConfigureAwait(false))
         {
-            var frame = await _queue.DequeueAsync(cancellationToken).ConfigureAwait(false);
-            await _handle(frame, cancellationToken).ConfigureAwait(false);
+            // Once cancelled, the frames left are dropped, even if the handler ignored its cancellation.
+            while (!cancellationToken.IsCancellationRequested && _queue.TryDequeue(out var frame))
+            {
+                await _handle(frame, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 }

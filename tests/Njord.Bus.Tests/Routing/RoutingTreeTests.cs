@@ -8,7 +8,7 @@ using Njord.Serialization;
 
 namespace Njord.Bus.Tests.Routing;
 
-public sealed class RoutingTreeTests
+public sealed class RoutingTreeTests : IAsyncLifetime
 {
     private static readonly MessageTypeId _quote = new(100);
     private static readonly MessageTypeId _trade = new(101);
@@ -17,12 +17,13 @@ public sealed class RoutingTreeTests
 
     private readonly InMemoryBusHub _hub = new(new ReplayClock(_now));
     private readonly RecordingReceiver _receiver = new();
-    private readonly IBusConnection _connection;
+    private IBusConnection _connection = null!;
 
-    public RoutingTreeTests()
-    {
-        _connection = _hub.Connect(_receiver);
-    }
+    public async ValueTask InitializeAsync()
+        => _connection = await _hub.ConnectAsync(_receiver, TestContext.Current.CancellationToken);
+
+    public ValueTask DisposeAsync()
+        => _connection.DisposeAsync();
 
     #region Topic matching
 
@@ -148,7 +149,7 @@ public sealed class RoutingTreeTests
     {
         // Given a client that leaves while another stays
         var other = new RecordingReceiver();
-        var otherConnection = _hub.Connect(other);
+        var otherConnection = await _hub.ConnectAsync(other, TestContext.Current.CancellationToken);
         otherConnection.Subscribe(new SubscriptionRoute(7, new TopicPattern("md.>"), MessageKind.Event, _quote));
         Subscribe(1, "md.>", MessageKind.Event, _quote);
         await _connection.DisposeAsync();

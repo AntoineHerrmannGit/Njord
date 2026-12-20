@@ -13,5 +13,5 @@ internal sealed class SubscriptionHandle : IAsyncDisposable
     }
 
     public ValueTask DisposeAsync()
-        => _client.UnsubscribeAsync(_subscriptionId);
+        => new(_client.UnsubscribeAsync(_subscriptionId));
 }
