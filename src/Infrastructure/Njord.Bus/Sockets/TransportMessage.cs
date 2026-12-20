@@ -35,6 +35,15 @@ public readonly record struct TransportMessage
     /// <summary>Why the router refuses a connection; null otherwise.</summary>
     public string? Reason { get; private init; }
 
+    /// <summary>The identifier of a replay request and of its answer; zero otherwise.</summary>
+    public long RequestId { get; private init; }
+
+    /// <summary>What a client asks to be replayed; null otherwise.</summary>
+    public ReplayRequest? Replay { get; private init; }
+
+    /// <summary>The events gone for good, in the answer to a replay request; null otherwise.</summary>
+    public IReadOnlyList<BusGap>? Gaps { get; private init; }
+
     /// <summary>A frame sent by a client to the router.</summary>
     public static TransportMessage Publish(BusFrame frame)
     {
@@ -89,6 +98,23 @@ public readonly record struct TransportMessage
     /// <summary>The sender is alive and had nothing else to send.</summary>
     public static TransportMessage Heartbeat()
         => new() { Opcode = TransportOpcode.Heartbeat };
+
+    /// <summary>A client asks again for the events one of its subscriptions missed.</summary>
+    public static TransportMessage ReplayOf(long requestId, ReplayRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return new TransportMessage { Opcode = TransportOpcode.Replay, RequestId = requestId, Replay = request };
+    }
+
+    /// <summary>
+    /// The router delivered the events of the replay request <paramref name="requestId"/> it still had; the others
+    /// are <paramref name="gaps"/>.
+    /// </summary>
+    public static TransportMessage Replayed(long requestId, IReadOnlyList<BusGap> gaps)
+    {
+        ArgumentNullException.ThrowIfNull(gaps);
+        return new TransportMessage { Opcode = TransportOpcode.Replayed, RequestId = requestId, Gaps = gaps };
+    }
 
     /// <summary>The router refuses the connection.</summary>
     public static TransportMessage Rejected(string reason)

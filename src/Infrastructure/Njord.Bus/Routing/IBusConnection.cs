@@ -26,4 +26,12 @@ public interface IBusConnection : IAsyncDisposable
 
     /// <summary>Completes once the router has processed everything this client sent before, subscriptions included.</summary>
     ValueTask FlushAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Asks the router again for the events a subscription missed. The router delivers those it still has to the
+    /// subscription, as any frame, then answers with those gone for good; completes with them once every replayed
+    /// event was delivered.
+    /// </summary>
+    /// <exception cref="BusDisconnectedException">Not connected, or lost before the answer.</exception>
+    ValueTask<IReadOnlyList<BusGap>> ReplayAsync(ReplayRequest request, CancellationToken cancellationToken);
 }

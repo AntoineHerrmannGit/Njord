@@ -22,4 +22,10 @@ internal static partial class BusClientLog
 
     [LoggerMessage(EventId = 1006, Level = LogLevel.Warning, Message = "The router did not confirm the unsubscriptions before stopping; subscriptions stop anyway")]
     public static partial void FlushBeforeStoppingFailed(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 1007, Level = LogLevel.Warning, Message = "A subscription to '{Pattern}' missed events for good: {Gap}")]
+    public static partial void GapDetected(ILogger logger, string pattern, BusGap gap);
+
+    [LoggerMessage(EventId = 1008, Level = LogLevel.Error, Message = "The gap handler of a subscription to '{Pattern}' failed")]
+    public static partial void GapHandlerFailed(ILogger logger, string pattern, Exception exception);
 }

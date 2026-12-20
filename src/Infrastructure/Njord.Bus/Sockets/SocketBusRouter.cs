@@ -28,8 +28,9 @@ public sealed class SocketBusRouter : IAsyncDisposable
     /// <summary>Prepares a router listening on <paramref name="socketPath"/>.</summary>
     /// <param name="socketPath">Path of the socket, see <see cref="BusSocketPath"/>.</param>
     /// <param name="catalogs">The contracts of the installation: a process declaring other ones is refused.</param>
-    /// <param name="settings">Liveness and bounds of the send queue of each client; the reconnection is unused.</param>
-    /// <param name="clock">Timestamps the replies the router sends itself.</param>
+    /// <param name="settings">Liveness, bounds of the send queue of each client and of the replay buffer; the
+    /// reconnection is unused.</param>
+    /// <param name="clock">Timestamps the replies the router sends itself and the events it records for replay.</param>
     /// <param name="timeProvider">Paces the heartbeats and the handshake timeout.</param>
     /// <param name="logger">Logs the clients connected and the failures.</param>
     /// <exception cref="ArgumentException"><paramref name="socketPath"/> cannot address a Unix socket, or
@@ -48,7 +49,7 @@ public sealed class SocketBusRouter : IAsyncDisposable
         _catalogs = catalogs;
         _settings = settings;
         _timeProvider = timeProvider;
-        _router = new BusRouter(clock);
+        _router = new BusRouter(clock, settings.Replay);
         LocalConnector = new InMemoryBusHub(_router);
         _logger = logger;
         _disposal = new Lazy<Task>(DisposeOnceAsync);

@@ -123,6 +123,23 @@ public sealed class HostTests : IAsyncDisposable
     }
 
     [Fact]
+    public void Bounds_of_the_replay_buffer_come_from_the_configuration_with_defaults_for_the_rest()
+    {
+        // Given a Host whose configuration only keeps quotes two minutes
+        var builder = HostComposition.CreateBuilder([]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:ReplayMaximumAge", "00:02:00")]);
+        using var host = builder.Build();
+
+        // When
+        var replay = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<BusOptions>>().Value.ToSettings().Replay;
+
+        // Then
+        Assert.Equal(TimeSpan.FromMinutes(2), replay.MaximumAge);
+        Assert.Equal(BusReplayLimits.Default.MaximumEventsPerTopic, replay.MaximumEventsPerTopic);
+        Assert.Equal(BusReplayLimits.Default.MaximumBytes, replay.MaximumBytes);
+    }
+
+    [Fact]
     public void Inconsistent_liveness_in_the_configuration_stops_the_host_at_start()
     {
         // Given a Host whose processes would be dead before two heartbeats

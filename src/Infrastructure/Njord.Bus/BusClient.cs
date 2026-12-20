@@ -11,9 +11,9 @@ using Njord.Serialization;
 namespace Njord.Bus;
 
 /// <summary>
-/// The bus of one process, connected to a router. Serializes messages into frames, numbers events by topic, delivers
-/// received frames to local subscriptions, and matches replies to the commands and requests waiting for them through
-/// a private inbox topic.
+/// The bus of one process, connected to a router. Serializes messages into frames, numbers events by topic under its
+/// own producer identity, delivers received frames to local subscriptions, which catch up the events they missed, and
+/// matches replies to the commands and requests waiting for them through a private inbox topic.
 /// </summary>
 public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
 {
@@ -29,6 +29,9 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<BusClient> _logger;
     private readonly BusTopic _inbox = new($"_inbox.{Guid.NewGuid():N}");
+
+    /// <summary>The identity of this client as a producer of events, kept across its reconnections.</summary>
+    private readonly Guid _producer = Guid.CreateVersion7();
     private readonly ConcurrentDictionary<long, LocalSubscription> _subscriptions = new();
     private readonly ConcurrentDictionary<Guid, TaskCompletionSource<BusFrame>> _pendingReplies = new();
     private readonly Dictionary<BusTopic, long> _sequences = [];
@@ -70,9 +73,32 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     public BusConnectionState ConnectionState
         => _connection.State;
 
-    /// <summary>Relays the changes of the connection as changes of this client.</summary>
+    /// <inheritdoc/>
+    public event EventHandler<BusGapDetectedEventArgs>? GapDetected;
+
+    /// <summary>
+    /// Holds the subscriptions back once the connection is lost, catches them up once reconnected, and relays the
+    /// changes of the connection as changes of this client.
+    /// </summary>
     private void OnConnectionStateChanged(object? sender, BusConnectionStateChangedEventArgs change)
-        => ConnectionStateChanged?.Invoke(this, change);
+    {
+        if (change.State == BusConnectionState.Reconnecting)
+        {
+            foreach (var subscription in _subscriptions.Values)
+            {
+                subscription.OnConnectionLost();
+            }
+        }
+        else if (change.State == BusConnectionState.Connected)
+        {
+            foreach (var subscription in _subscriptions.Values)
+            {
+                _ = Task.Run(() => CatchUpAsync(subscription));
+            }
+        }
+
+        ConnectionStateChanged?.Invoke(this, change);
+    }
 
     /// <inheritdoc/>
     public ValueTask FlushAsync(CancellationToken cancellationToken)
@@ -84,16 +110,22 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     public ValueTask PublishAsync<TMessage>(BusTopic topic, TMessage message, CancellationToken cancellationToken)
         where TMessage : IBusMessage<TMessage>
     {
-        var envelope = BusEnvelope.Event(TMessage.MessageType, topic, NextSequence(topic), _clock.Now);
+        var envelope = BusEnvelope.Event(TMessage.MessageType, topic, _producer, NextSequence(topic), _clock.Now);
         return _connection.SendAsync(new BusFrame(envelope, Serialize(message)), cancellationToken);
     }
 
     /// <inheritdoc/>
     public IAsyncDisposable Subscribe<TMessage>(TopicPattern pattern, DeliveryMode mode, BusHandler<TMessage> handler)
         where TMessage : IBusMessage<TMessage>
+        => Subscribe(pattern, new SubscriptionOptions { Mode = mode }, handler);
+
+    /// <inheritdoc/>
+    public IAsyncDisposable Subscribe<TMessage>(TopicPattern pattern, SubscriptionOptions options, BusHandler<TMessage> handler)
+        where TMessage : IBusMessage<TMessage>
     {
+        ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(handler);
-        return AddSubscription(pattern, MessageKind.Event, TMessage.MessageType, mode, async (frame, cancellationToken) =>
+        return AddSubscription(pattern, MessageKind.Event, TMessage.MessageType, options, async (frame, cancellationToken) =>
         {
             var envelope = frame.Envelope;
             try
@@ -202,7 +234,7 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
         where TReply : IBusMessage<TReply>
     {
         ArgumentNullException.ThrowIfNull(responder);
-        return AddSubscription(pattern, kind, TRequest.MessageType, DeliveryMode.EveryMessage, async (frame, cancellationToken) =>
+        return AddSubscription(pattern, kind, TRequest.MessageType, new SubscriptionOptions(), async (frame, cancellationToken) =>
         {
             var envelope = frame.Envelope;
             BusFrame reply;
@@ -256,22 +288,22 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
 
         if (_subscriptions.TryGetValue(subscriptionId, out var subscription))
         {
-            subscription.Enqueue(frame);
+            subscription.Accept(frame);
         }
     }
 
     private SubscriptionHandle AddSubscription(
-        TopicPattern pattern, MessageKind kind, MessageTypeId messageType, DeliveryMode mode, Func<BusFrame, CancellationToken, ValueTask> handle)
+        TopicPattern pattern, MessageKind kind, MessageTypeId messageType, SubscriptionOptions options, Func<BusFrame, CancellationToken, ValueTask> handle)
     {
         ArgumentNullException.ThrowIfNull(pattern);
         var route = new SubscriptionRoute(Interlocked.Increment(ref _lastSubscriptionId), pattern, kind, messageType);
-        _subscriptions[route.Id] = new LocalSubscription(route, mode, handle);
+        _subscriptions[route.Id] = new LocalSubscription(route, options, _clock.Now, handle, GapHandlerOf(pattern, options.OnGap), AskReplay);
         _connection.Subscribe(route);
         return new SubscriptionHandle(this, route.Id);
     }
 
     private static MessageContext ContextOf(BusEnvelope envelope)
-        => new(envelope.Topic, envelope.SentAt, envelope.Sequence);
+        => new(envelope.Topic, envelope.SentAt, envelope.Sequence, envelope.Producer);
 
     private static ReadOnlyMemory<byte> Serialize<TMessage>(TMessage message)
         where TMessage : IBusMessage<TMessage>
@@ -280,6 +312,66 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
         BusPayload.Write(payload, message);
         return payload;
     }
+
+    #endregion
+
+    #region Catch-up
+
+    /// <summary>Reconnected: asks the router for what the subscription missed while the connection was lost.</summary>
+    private async Task CatchUpAsync(LocalSubscription subscription)
+    {
+        var request = subscription.BeginCatchUp();
+        if (request == null)
+        {
+            return;
+        }
+
+        try
+        {
+            var gaps = await _connection.ReplayAsync(request, CancellationToken.None).ConfigureAwait(false);
+            subscription.CompleteCatchUp(gaps);
+        }
+        catch (Exception exception) when (exception is IOException || exception is ObjectDisposedException)
+        {
+            // Lost again, or closing: the next reconnection catches up again.
+        }
+    }
+
+    /// <summary>A jump in the sequence numbers of one source: asks the router for the events in between.</summary>
+    private void AskReplay(LocalSubscription subscription, ProducerTopic source, long lastSequence)
+        => _ = Task.Run(async () =>
+        {
+            var request = new ReplayRequest(subscription.Route.Id, subscription.Since, OnlyListed: true, [new ReplayPosition(source, lastSequence)]);
+            try
+            {
+                var gaps = await _connection.ReplayAsync(request, CancellationToken.None).ConfigureAwait(false);
+                subscription.CompleteReplay(source, gaps);
+            }
+            catch (Exception exception) when (exception is IOException || exception is ObjectDisposedException)
+            {
+                // Lost, or closing: the catch-up of the reconnection covers this source.
+                subscription.AbandonReplay(source);
+            }
+        });
+
+    /// <summary>Logs a gap, raises <see cref="GapDetected"/>, then calls the gap handler of the subscription, if any.</summary>
+    private Func<BusGap, CancellationToken, ValueTask> GapHandlerOf(TopicPattern pattern, BusGapHandler? onGap)
+        => async (gap, cancellationToken) =>
+        {
+            BusClientLog.GapDetected(_logger, pattern.ToString(), gap);
+            try
+            {
+                GapDetected?.Invoke(this, new BusGapDetectedEventArgs(pattern, gap));
+                if (onGap != null)
+                {
+                    await onGap(gap, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                BusClientLog.GapHandlerFailed(_logger, pattern.ToString(), exception);
+            }
+        };
 
     #endregion
 

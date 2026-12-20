@@ -21,7 +21,7 @@ public static class BusFrameCodec
         switch (envelope.Kind)
         {
             case MessageKind.Event:
-                return size + BusSize.EightBytes;
+                return size + BusSize.EightBytes + BusSize.SixteenBytes;
             case MessageKind.Command:
             case MessageKind.Request:
                 return size + BusSize.SixteenBytes + BusSize.OfString(envelope.ReplyTo.ToString());
@@ -45,6 +45,7 @@ public static class BusFrameCodec
         {
             case MessageKind.Event:
                 writer.WriteInt64(envelope.Sequence);
+                writer.WriteGuid(envelope.Producer);
                 break;
             case MessageKind.Command:
             case MessageKind.Request:
@@ -87,7 +88,8 @@ public static class BusFrameCodec
         switch (kind)
         {
             case MessageKind.Event:
-                return BusEnvelope.Event(messageType, topic, reader.ReadInt64(), sentAt);
+                var sequence = reader.ReadInt64();
+                return BusEnvelope.Event(messageType, topic, reader.ReadGuid(), sequence, sentAt);
             case MessageKind.Command:
                 return BusEnvelope.Command(messageType, topic, reader.ReadGuid(), ReadTopic(ref reader), sentAt);
             case MessageKind.Request:

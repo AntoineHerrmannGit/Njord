@@ -48,7 +48,7 @@ internal sealed class SendQueueBudget
     {
         lock (_gate)
         {
-            return !_isClosed && TryReserveLocked(size);
+            return !_isClosed && TryReserveLocked(size, leaveHalf: false);
         }
     }
 
@@ -62,8 +62,12 @@ internal sealed class SendQueueBudget
         }
     }
 
-    /// <summary>Waits until a message of <paramref name="size"/> bytes fits, then reserves room for it; false once closed.</summary>
-    public async ValueTask<bool> ReserveAsync(int size, CancellationToken cancellationToken)
+    /// <summary>
+    /// Waits until a message of <paramref name="size"/> bytes fits, then reserves room for it; false once closed. With
+    /// <paramref name="leaveHalf"/>, it must fit within half the bounds, so that the other half stays for the frames
+    /// routed meanwhile, which never wait.
+    /// </summary>
+    public async ValueTask<bool> ReserveAsync(int size, bool leaveHalf, CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -75,7 +79,7 @@ internal sealed class SendQueueBudget
                     return false;
                 }
 
-                if (TryReserveLocked(size))
+                if (TryReserveLocked(size, leaveHalf))
                 {
                     return true;
                 }
@@ -118,9 +122,11 @@ internal sealed class SendQueueBudget
     }
 
     /// <summary>Fits within both bounds, or is alone in an empty queue, so that an oversized message still leaves.</summary>
-    private bool TryReserveLocked(int size)
+    private bool TryReserveLocked(int size, bool leaveHalf)
     {
-        var fits = _messages == 0 || (_bytes + size <= _limits.MaximumBytes && _messages + 1 <= _limits.MaximumMessages);
+        var maximumBytes = leaveHalf ? _limits.MaximumBytes / 2 : _limits.MaximumBytes;
+        var maximumMessages = leaveHalf ? _limits.MaximumMessages / 2 : _limits.MaximumMessages;
+        var fits = _messages == 0 || (_bytes + size <= maximumBytes && _messages + 1 <= maximumMessages);
         if (fits)
         {
             _bytes += size;

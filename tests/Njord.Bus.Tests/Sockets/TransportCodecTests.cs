@@ -13,7 +13,7 @@ public sealed class TransportCodecTests
 {
     private static readonly Timestamp _now = Timestamp.FromDateTime(new DateTime(2026, 12, 18, 9, 0, 0, DateTimeKind.Utc));
     private static readonly BusFrame _frame = new(
-        BusEnvelope.Event(new MessageTypeId(100), new BusTopic("md.quote.1842"), 7, _now),
+        BusEnvelope.Event(new MessageTypeId(100), new BusTopic("md.quote.1842"), new Guid("0190a5f0-0000-7000-8000-000000001842"), 7, _now),
         new byte[] { 1, 2, 3, 4, 5 });
 
     #region Round trip
@@ -35,6 +35,8 @@ public sealed class TransportCodecTests
             TransportMessage.Welcome(TimeSpan.FromMinutes(30)),
             TransportMessage.Heartbeat(),
             TransportMessage.Rejected("The contracts differ."),
+            TransportMessage.ReplayOf(5, new ReplayRequest(3, _now, OnlyListed: false, [new ReplayPosition(new ProducerTopic(_frame.Envelope.Producer, new BusTopic("md.quote.1842")), 41)])),
+            TransportMessage.Replayed(5, [new BusGap(new BusTopic("md.quote.1842"), _frame.Envelope.Producer, 42, 57), BusGap.Anything]),
         ];
 
         foreach (var message in messages)
@@ -54,6 +56,12 @@ public sealed class TransportCodecTests
             Assert.Equal(message.DeadAfter, read.DeadAfter);
             Assert.Equal(message.Catalogs?.ToString(), read.Catalogs?.ToString());
             Assert.Equal(message.Reason, read.Reason);
+            Assert.Equal(message.RequestId, read.RequestId);
+            Assert.Equal(message.Replay?.SubscriptionId, read.Replay?.SubscriptionId);
+            Assert.Equal(message.Replay?.Since, read.Replay?.Since);
+            Assert.Equal(message.Replay?.OnlyListed, read.Replay?.OnlyListed);
+            Assert.Equal(message.Replay?.Known, read.Replay?.Known);
+            Assert.Equal(message.Gaps, read.Gaps);
             AssertSameFrame(message.Frame, read.Frame);
         }
     }

@@ -18,8 +18,10 @@ internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposa
     private readonly string _socketPath;
     private readonly Action<SocketConnection, Exception?> _onLost;
     private readonly ConcurrentDictionary<long, TaskCompletionSource> _pendingFlushes = new();
+    private readonly ConcurrentDictionary<long, TaskCompletionSource<IReadOnlyList<BusGap>>> _pendingReplays = new();
     private readonly TaskCompletionSource<TimeSpan> _welcome = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _lastFlushId;
+    private long _lastReplayId;
     private volatile bool _isClosed;
     private volatile bool _isDisposing;
 
@@ -139,6 +141,30 @@ internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposa
         }
     }
 
+    /// <summary>Asks the router again for the events a subscription missed; completes once they were all delivered.</summary>
+    /// <exception cref="BusDisconnectedException">The connection to the router is lost.</exception>
+    public async ValueTask<IReadOnlyList<BusGap>> ReplayAsync(ReplayRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var requestId = Interlocked.Increment(ref _lastReplayId);
+        var replayed = new TaskCompletionSource<IReadOnlyList<BusGap>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingReplays[requestId] = replayed;
+        try
+        {
+            Enqueue(TransportMessage.ReplayOf(requestId, request));
+            if (_isClosed)
+            {
+                replayed.TrySetException(Lost());
+            }
+
+            return await replayed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _pendingReplays.TryRemove(requestId, out _);
+        }
+    }
+
     private void Enqueue(TransportMessage message)
     {
         if (!_link.TryEnqueue(message))
@@ -165,6 +191,13 @@ internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposa
                 }
 
                 break;
+            case TransportOpcode.Replayed:
+                if (_pendingReplays.TryGetValue(message.RequestId, out var replayed))
+                {
+                    replayed.TrySetResult(message.Gaps!);
+                }
+
+                break;
             case TransportOpcode.Welcome:
                 _welcome.TrySetResult(message.DeadAfter);
                 break;
@@ -183,6 +216,11 @@ internal sealed class SocketConnection : ITransportMessageHandler, IAsyncDisposa
         foreach (var flushed in _pendingFlushes.Values)
         {
             flushed.TrySetException(Lost());
+        }
+
+        foreach (var replayed in _pendingReplays.Values)
+        {
+            replayed.TrySetException(Lost());
         }
 
         // A refused or unanswered handshake is reported by OpenAsync: only the loss of a welcoming router is.

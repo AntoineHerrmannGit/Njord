@@ -34,10 +34,27 @@ public interface IMessageBus
     ValueTask PublishAsync<TMessage>(BusTopic topic, TMessage message, CancellationToken cancellationToken)
         where TMessage : IBusMessage<TMessage>;
 
-    /// <summary>Subscribes <paramref name="handler"/> to the events of type <typeparamref name="TMessage"/> on <paramref name="pattern"/>.</summary>
+    /// <summary>
+    /// Subscribes <paramref name="handler"/> to the events of type <typeparamref name="TMessage"/> on
+    /// <paramref name="pattern"/>, catching up the events it misses by asking the router again.
+    /// </summary>
     /// <returns>The subscription; disposing it unsubscribes.</returns>
     IAsyncDisposable Subscribe<TMessage>(TopicPattern pattern, DeliveryMode mode, BusHandler<TMessage> handler)
         where TMessage : IBusMessage<TMessage>;
+
+    /// <summary>
+    /// Subscribes <paramref name="handler"/> to the events of type <typeparamref name="TMessage"/> on
+    /// <paramref name="pattern"/>, with its own catch-up strategy and gap handler.
+    /// </summary>
+    /// <returns>The subscription; disposing it unsubscribes.</returns>
+    IAsyncDisposable Subscribe<TMessage>(TopicPattern pattern, SubscriptionOptions options, BusHandler<TMessage> handler)
+        where TMessage : IBusMessage<TMessage>;
+
+    /// <summary>
+    /// Raised when a subscription of the process missed events for good, at its place in the flow of that
+    /// subscription, before its own gap handler is called.
+    /// </summary>
+    event EventHandler<BusGapDetectedEventArgs>? GapDetected;
 
     /// <summary>Sends a request to one responder of <paramref name="topic"/> and waits for its reply.</summary>
     /// <exception cref="BusDisconnectedException">Not connected to the router at the moment: nothing was sent.</exception>

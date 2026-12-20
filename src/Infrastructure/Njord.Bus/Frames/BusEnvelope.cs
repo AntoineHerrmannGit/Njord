@@ -16,6 +16,7 @@ public readonly record struct BusEnvelope
         BusTopic topic,
         Timestamp sentAt,
         long sequence,
+        Guid producer,
         Guid messageId,
         Guid correlationId,
         BusTopic replyTo)
@@ -35,6 +36,7 @@ public readonly record struct BusEnvelope
         Topic = topic;
         SentAt = sentAt;
         Sequence = sequence;
+        Producer = producer;
         MessageId = messageId;
         CorrelationId = correlationId;
         ReplyTo = replyTo;
@@ -55,6 +57,12 @@ public readonly record struct BusEnvelope
     /// <summary>For an event, its number among the events of its producer on its topic, from 1; otherwise 0.</summary>
     public long Sequence { get; }
 
+    /// <summary>
+    /// For an event, the client that published it, stable across its reconnections: its sequence numbers count per
+    /// producer and per topic. Empty otherwise.
+    /// </summary>
+    public Guid Producer { get; }
+
     /// <summary>For a command or a request, its unique identifier; otherwise empty.</summary>
     public Guid MessageId { get; }
 
@@ -66,12 +74,18 @@ public readonly record struct BusEnvelope
 
     #region Factories by kind
 
-    /// <summary>An event, numbered by its producer on its topic.</summary>
+    /// <summary>An event of <paramref name="producer"/>, numbered by it on its topic.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="sequence"/> is not positive.</exception>
-    public static BusEnvelope Event(MessageTypeId messageType, BusTopic topic, long sequence, Timestamp sentAt)
+    /// <exception cref="ArgumentException"><paramref name="producer"/> is empty.</exception>
+    public static BusEnvelope Event(MessageTypeId messageType, BusTopic topic, Guid producer, long sequence, Timestamp sentAt)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(sequence, 1);
-        return new BusEnvelope(messageType, MessageKind.Event, topic, sentAt, sequence, Guid.Empty, Guid.Empty, BusTopic.None);
+        if (producer == Guid.Empty)
+        {
+            throw new ArgumentException("An event needs the identity of its producer.", nameof(producer));
+        }
+
+        return new BusEnvelope(messageType, MessageKind.Event, topic, sentAt, sequence, producer, Guid.Empty, Guid.Empty, BusTopic.None);
     }
 
     /// <summary>A command, acknowledged by a reply to <paramref name="replyTo"/>.</summary>
@@ -91,7 +105,7 @@ public readonly record struct BusEnvelope
             throw new ArgumentException("A reply needs the identifier of the message it answers.", nameof(correlationId));
         }
 
-        return new BusEnvelope(messageType, MessageKind.Reply, inbox, sentAt, 0, Guid.Empty, correlationId, BusTopic.None);
+        return new BusEnvelope(messageType, MessageKind.Reply, inbox, sentAt, 0, Guid.Empty, Guid.Empty, correlationId, BusTopic.None);
     }
 
     private static BusEnvelope Asking(MessageTypeId messageType, MessageKind kind, BusTopic topic, Guid messageId, BusTopic replyTo, Timestamp sentAt)
@@ -106,7 +120,7 @@ public readonly record struct BusEnvelope
             throw new ArgumentException("A command or a request needs an inbox for its reply.", nameof(replyTo));
         }
 
-        return new BusEnvelope(messageType, kind, topic, sentAt, 0, messageId, Guid.Empty, replyTo);
+        return new BusEnvelope(messageType, kind, topic, sentAt, 0, Guid.Empty, messageId, Guid.Empty, replyTo);
     }
 
     #endregion

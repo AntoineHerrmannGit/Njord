@@ -64,7 +64,7 @@ public sealed class SendQueueBudgetTests
     {
         // Given a full queue, and a sender waiting
         Assert.True(_budget.TryReserve(1_000));
-        var waiting = _budget.ReserveAsync(10, TestContext.Current.CancellationToken).AsTask();
+        var waiting = _budget.ReserveAsync(10, leaveHalf: false, TestContext.Current.CancellationToken).AsTask();
         Assert.False(waiting.IsCompleted);
 
         // When the queued bytes reach the socket
@@ -80,7 +80,7 @@ public sealed class SendQueueBudgetTests
     {
         // Given a full queue, and a sender waiting
         Assert.True(_budget.TryReserve(1_000));
-        var waiting = _budget.ReserveAsync(10, TestContext.Current.CancellationToken).AsTask();
+        var waiting = _budget.ReserveAsync(10, leaveHalf: false, TestContext.Current.CancellationToken).AsTask();
 
         // When
         _budget.Close();
@@ -96,7 +96,7 @@ public sealed class SendQueueBudgetTests
         // Given a full queue, and a sender waiting
         Assert.True(_budget.TryReserve(1_000));
         using var giveUp = new CancellationTokenSource();
-        var waiting = _budget.ReserveAsync(10, giveUp.Token).AsTask();
+        var waiting = _budget.ReserveAsync(10, leaveHalf: false, giveUp.Token).AsTask();
 
         // When
         await giveUp.CancelAsync();

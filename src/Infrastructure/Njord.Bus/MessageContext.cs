@@ -7,4 +7,5 @@ namespace Njord.Bus;
 /// <param name="Topic">Topic the message was sent on.</param>
 /// <param name="SentAt">When its sender sent it.</param>
 /// <param name="Sequence">For an event, its number among the events of its producer on its topic; otherwise 0.</param>
-public readonly record struct MessageContext(BusTopic Topic, Timestamp SentAt, long Sequence);
+/// <param name="Producer">For an event, the client that published it; otherwise empty.</param>
+public readonly record struct MessageContext(BusTopic Topic, Timestamp SentAt, long Sequence, Guid Producer);

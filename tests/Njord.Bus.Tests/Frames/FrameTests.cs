@@ -12,6 +12,7 @@ public sealed class FrameTests
     private static readonly BusTopic _inbox = new("_inbox.client1");
     private static readonly Timestamp _sentAt = new(1_766_048_400_000_000_000);
     private static readonly Guid _id = new("0f8fad5b-d9cb-469f-a165-70867728950e");
+    private static readonly Guid _producer = new("0190a5f0-0000-7000-8000-000000000001");
 
     public static TheoryData<string> Kinds
         => ["event", "command", "request", "reply"];
@@ -67,18 +68,18 @@ public sealed class FrameTests
     public void Envelope_without_the_fields_of_its_kind_is_rejected()
     {
         // When / Then
-        Assert.Throws<ArgumentOutOfRangeException>(() => BusEnvelope.Event(_type, _topic, 0, _sentAt));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BusEnvelope.Event(_type, _topic, _producer, 0, _sentAt));
         Assert.Throws<ArgumentException>(() => BusEnvelope.Request(_type, _topic, Guid.Empty, _inbox, _sentAt));
         Assert.Throws<ArgumentException>(() => BusEnvelope.Command(_type, _topic, _id, BusTopic.None, _sentAt));
         Assert.Throws<ArgumentException>(() => BusEnvelope.Reply(_type, _inbox, Guid.Empty, _sentAt));
-        Assert.Throws<ArgumentException>(() => BusEnvelope.Event(MessageTypeId.None, _topic, 1, _sentAt));
-        Assert.Throws<ArgumentException>(() => BusEnvelope.Event(_type, BusTopic.None, 1, _sentAt));
+        Assert.Throws<ArgumentException>(() => BusEnvelope.Event(MessageTypeId.None, _topic, _producer, 1, _sentAt));
+        Assert.Throws<ArgumentException>(() => BusEnvelope.Event(_type, BusTopic.None, _producer, 1, _sentAt));
     }
 
     private static BusEnvelope Envelope(string kind)
         => kind switch
         {
-            "event" => BusEnvelope.Event(_type, _topic, 42, _sentAt),
+            "event" => BusEnvelope.Event(_type, _topic, _producer, 42, _sentAt),
             "command" => BusEnvelope.Command(_type, _topic, _id, _inbox, _sentAt),
             "request" => BusEnvelope.Request(_type, _topic, _id, _inbox, _sentAt),
             _ => BusEnvelope.Reply(_type, _inbox, _id, _sentAt),

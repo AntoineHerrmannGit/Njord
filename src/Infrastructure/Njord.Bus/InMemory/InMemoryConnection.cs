@@ -57,6 +57,21 @@ internal sealed class InMemoryConnection : IBusConnection
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>Delivers at once what the router still has: in memory, nothing is ever lost on the way.</summary>
+    public ValueTask<IReadOnlyList<BusGap>> ReplayAsync(ReplayRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ObjectDisposedException.ThrowIf(_isClosed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+        var outcome = _router.Replay(_receiver, request);
+        foreach (var frame in outcome.Frames)
+        {
+            _receiver.Deliver(frame, request.SubscriptionId);
+        }
+
+        return ValueTask.FromResult(outcome.Gaps);
+    }
+
     public ValueTask DisposeAsync()
     {
         _isClosed = true;

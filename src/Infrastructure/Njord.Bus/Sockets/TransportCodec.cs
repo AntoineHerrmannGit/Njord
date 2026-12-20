@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using Njord.Bus.Frames;
 using Njord.Bus.Routing;
 using Njord.Bus.Topics;
+using Njord.Domain.Time;
 using Njord.Serialization;
 
 namespace Njord.Bus.Sockets;
@@ -17,7 +18,7 @@ public static class TransportCodec
     public const int MaximumMessageSize = 16 * 1024 * 1024;
 
     /// <summary>Version of this socket protocol, checked by the handshake: messages, layouts and opcodes.</summary>
-    public const ushort ProtocolVersion = 2;
+    public const ushort ProtocolVersion = 3;
 
     private const int LengthSize = BusSize.FourBytes;
     private const int OpcodeSize = BusSize.OneByte;
@@ -79,6 +80,12 @@ public static class TransportCodec
                 writer.WriteString(message.Reason!);
                 break;
             case TransportOpcode.Heartbeat:
+                break;
+            case TransportOpcode.Replay:
+                WriteReplay(ref writer, message.RequestId, message.Replay!);
+                break;
+            case TransportOpcode.Replayed:
+                WriteReplayed(ref writer, message.RequestId, message.Gaps!);
                 break;
             default:
                 throw new InvalidOperationException($"Unknown opcode {message.Opcode}.");
@@ -155,6 +162,10 @@ public static class TransportCodec
                 return BusSize.OfString(message.Reason!);
             case TransportOpcode.Heartbeat:
                 return 0;
+            case TransportOpcode.Replay:
+                return GetReplaySize(message.Replay!);
+            case TransportOpcode.Replayed:
+                return GetReplayedSize(message.Gaps!);
             default:
                 throw new InvalidOperationException($"Unknown opcode {message.Opcode}.");
         }
@@ -193,6 +204,10 @@ public static class TransportCodec
             case TransportOpcode.Heartbeat:
                 EnsureFullyRead(ref reader);
                 return TransportMessage.Heartbeat();
+            case TransportOpcode.Replay:
+                return ReadReplay(ref reader);
+            case TransportOpcode.Replayed:
+                return ReadReplayed(ref reader);
             default:
                 throw new InvalidDataException($"Unknown bus message opcode {(byte)opcode}.");
         }
@@ -249,6 +264,117 @@ public static class TransportCodec
             throw new InvalidDataException($"Invalid hello: {exception.Message}", exception);
         }
     }
+
+    #region Replay
+
+    // Replay: request id, subscription id, since, only listed, then for each position: producer, topic, last sequence.
+    // Replayed: request id, then for each gap: producer, topic (empty for anything), first and last missing.
+    private const int ReplayHeaderSize = BusSize.EightBytes + BusSize.EightBytes + BusSize.EightBytes + BusSize.OneByte + BusSize.Count;
+    private const int ReplayedHeaderSize = BusSize.EightBytes + BusSize.Count;
+
+    private static int GetReplaySize(ReplayRequest request)
+    {
+        var size = ReplayHeaderSize;
+        foreach (var position in request.Known)
+        {
+            size += BusSize.SixteenBytes + BusSize.OfString(position.Source.Topic.ToString()) + BusSize.EightBytes;
+        }
+
+        return size;
+    }
+
+    private static int GetReplayedSize(IReadOnlyList<BusGap> gaps)
+    {
+        var size = ReplayedHeaderSize;
+        foreach (var gap in gaps)
+        {
+            size += BusSize.SixteenBytes + BusSize.OfString(gap.Topic.ToString()) + BusSize.EightBytes + BusSize.EightBytes;
+        }
+
+        return size;
+    }
+
+    private static void WriteReplay(ref BusWriter writer, long requestId, ReplayRequest request)
+    {
+        writer.WriteInt64(requestId);
+        writer.WriteInt64(request.SubscriptionId);
+        writer.WriteInt64(request.Since.Nanoseconds);
+        writer.WriteByte(request.OnlyListed ? (byte)1 : (byte)0);
+        writer.WriteCount(request.Known.Count);
+        foreach (var position in request.Known)
+        {
+            writer.WriteGuid(position.Source.Producer);
+            writer.WriteString(position.Source.Topic.ToString());
+            writer.WriteInt64(position.LastSequence);
+        }
+    }
+
+    private static void WriteReplayed(ref BusWriter writer, long requestId, IReadOnlyList<BusGap> gaps)
+    {
+        writer.WriteInt64(requestId);
+        writer.WriteCount(gaps.Count);
+        foreach (var gap in gaps)
+        {
+            writer.WriteGuid(gap.Producer);
+            writer.WriteString(gap.Topic.ToString());
+            writer.WriteInt64(gap.FirstMissing);
+            writer.WriteInt64(gap.LastMissing);
+        }
+    }
+
+    private static TransportMessage ReadReplay(ref BusReader reader)
+    {
+        var requestId = reader.ReadInt64();
+        var subscriptionId = reader.ReadInt64();
+        var since = new Timestamp(reader.ReadInt64());
+        var onlyListed = reader.ReadByte() == 1;
+        var count = reader.ReadCount(BusSize.SixteenBytes + BusSize.OfString(string.Empty) + BusSize.EightBytes);
+        var known = new List<ReplayPosition>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var producer = reader.ReadGuid();
+            var topic = ReadTopic(ref reader, allowNone: false);
+            known.Add(new ReplayPosition(new ProducerTopic(producer, topic), reader.ReadInt64()));
+        }
+
+        EnsureFullyRead(ref reader);
+        return TransportMessage.ReplayOf(requestId, new ReplayRequest(subscriptionId, since, onlyListed, known));
+    }
+
+    private static TransportMessage ReadReplayed(ref BusReader reader)
+    {
+        var requestId = reader.ReadInt64();
+        var count = reader.ReadCount(BusSize.SixteenBytes + BusSize.OfString(string.Empty) + BusSize.EightBytes + BusSize.EightBytes);
+        var gaps = new List<BusGap>(count);
+        for (var index = 0; index < count; index++)
+        {
+            var producer = reader.ReadGuid();
+            var topic = ReadTopic(ref reader, allowNone: true);
+            var firstMissing = reader.ReadInt64();
+            gaps.Add(new BusGap(topic, producer, firstMissing, reader.ReadInt64()));
+        }
+
+        EnsureFullyRead(ref reader);
+        return TransportMessage.Replayed(requestId, gaps);
+    }
+
+    private static BusTopic ReadTopic(ref BusReader reader, bool allowNone)
+    {
+        var text = reader.ReadString();
+        if (allowNone && text.Length == 0)
+        {
+            return BusTopic.None;
+        }
+
+        if (!BusTopic.TryCreate(text, out var topic))
+        {
+            throw new InvalidDataException($"Invalid topic '{text}' in a replay message.");
+        }
+
+        return topic;
+    }
+
+    #endregion
 
     private static uint ToMilliseconds(TimeSpan delay)
         => (uint)delay.TotalMilliseconds;

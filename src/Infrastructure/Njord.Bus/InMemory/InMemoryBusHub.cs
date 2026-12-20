@@ -11,11 +11,11 @@ public sealed class InMemoryBusHub : IBusConnector
 {
     private readonly BusRouter _router;
 
-    /// <summary>Creates a router; <paramref name="clock"/> timestamps the replies it sends itself.</summary>
+    /// <summary>Creates a router; <paramref name="clock"/> timestamps the replies it sends itself and the events it records.</summary>
     public InMemoryBusHub(IClock clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        _router = new BusRouter(clock);
+        _router = new BusRouter(clock, BusReplayLimits.Default);
     }
 
     /// <summary>Connects in-process clients to an existing router, the one of a socket router.</summary>
