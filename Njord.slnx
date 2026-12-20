@@ -41,4 +41,7 @@
     <Project Path="tests/Njord.Serialization.Generators.Tests/Njord.Serialization.Generators.Tests.csproj" />
     <Project Path="tests/Njord.Serialization.Tests/Njord.Serialization.Tests.csproj" />
   </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/Njord.Benchmarks/Njord.Benchmarks.csproj" />
+  </Folder>
 </Solution>

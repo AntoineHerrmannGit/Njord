@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 9 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes. |
+| **Statut** | Version 10 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, mesures (§10). |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -297,7 +297,60 @@ Quand la connexion est perdue avant l'accusé de réception d'une commande, l'é
 
 ---
 
-## 10. À venir
+## 10. Mesures
 
-- **Mesures** : bancs d'essai du routage et du transport, et index de l'arbre de routage s'ils le justifient (étape 6).
+Le projet `benchmarks/Njord.Benchmarks` mesure le bus. Il n'est jamais livré.
+
+- **Mesures fines** (BenchmarkDotNet, `--filter *`) : le routage selon le nombre d'abonnements, comparé à un simple parcours de tous les abonnements ; l'écriture et la lecture d'une cotation et de sa trame ; le coût du tampon de rejeu dans le routeur, du suivi des numéros dans le client, et de la mémoire des commandes.
+- **Mesure de bout en bout** (`e2e`) : le processus de mesure fait tourner le routeur, comme le Host. Il relance son propre exécutable deux fois : un abonné, qui reçoit toutes les cotations comme un écran, et un publieur, qui publie des cotations sur 100 instruments. Ce sont de vrais processus, reliés par le socket Unix. Tous lisent le même compteur haute résolution de la machine : l'abonné calcule ainsi, pour chaque événement, le temps écoulé depuis sa publication jusqu'à son gestionnaire. Les premiers événements ne sont pas mesurés (chauffe). La mesure rapporte aussi les pauses du ramasse-miettes de chaque processus.
+- **CI** : chaque mesure tourne une fois, brièvement et sans seuil (`--job Dry --inProcess`, `e2e --quick`), pour qu'elle reste utilisable. Les machines de CI sont trop bruyantes pour juger d'une régression : les vraies mesures se lancent sur un poste.
+
+```shell
+dotnet run --project benchmarks/Njord.Benchmarks -c Release -- --filter *
+dotnet run --project benchmarks/Njord.Benchmarks -c Release -- e2e
+```
+
+### 10.1 Cibles
+
+Fixées le 20/12/2026, pour le bus entre deux processus : au moins **100 000 événements par seconde**, et une latence attendue de **10 µs au p99** par événement.
+
+### 10.2 Résultats du 20/12/2026
+
+Poste : AMD Ryzen 9 9900X (12 cœurs, 24 threads), 62 Go, Windows 11, .NET 10.0.16, Release, ramasse-miettes de station de travail (le réglage par défaut).
+
+**Mesures fines** (moyennes) :
+
+| Mesure | Résultat |
+|---|---|
+| Routage d'un événement par l'arbre, 100 / 1 000 / 10 000 abonnements | 41 ns / 41 ns / 41 ns, sans allocation |
+| Routage d'un événement en parcourant tous les abonnements | 0,9 µs / 9,7 µs / 97 µs |
+| Routage d'une commande vers un seul gestionnaire (arbre) | 62 à 69 ns, sans allocation |
+| Écriture / lecture d'une cotation | 9 ns / 12 ns, sans allocation |
+| Écriture / lecture d'une trame d'événement | 14 ns / 42 ns (168 octets alloués à la lecture) |
+| Routage seul / enregistrement pour le rejeu et routage (tampon plein) | 42 ns / 195 ns |
+| Livraison seule / suivi des numéros et livraison (client) | 14 ns / 39 ns |
+
+**Bout en bout**, du publieur à l'abonné par le routeur, latences en µs :
+
+| Scénario | Reçus par seconde | p50 | p90 | p99 | p99,9 | Pauses du GC du routeur |
+|---|---:|---:|---:|---:|---:|---|
+| Débit, au plus vite (1 000 000 événements) | 544 000 à 616 000 | (file d'attente) | | | | 254 ms |
+| 10 000 événements/s (100 000 mesurés) | 10 000 | 38 | 50 | 100 à 137 | 10 700 | 42 ms (4 collections) |
+| 100 000 événements/s (1 000 000 mesurés) | 100 000 | 33 à 35 | 55 | 11 800 | 15 200 | 383 ms (39 collections de génération 1, 13 de génération 2) |
+
+Au plus vite, la latence ne mesure que l'attente dans les files : elle n'a pas de sens.
+
+### 10.3 Analyse
+
+- **Arbre de routage** : son coût ne dépend pas du nombre d'abonnements (41 ns de 100 à 10 000), alors que le parcours de la liste croît linéairement (97 µs à 10 000). **Aucun index supplémentaire n'est justifié.**
+- **Débit** : plus de 500 000 événements par seconde, au-delà de la cible de 100 000.
+- **Médiane** : environ 35 µs. Un événement traverse trois processus et passe six fois d'un thread à un autre (file d'envoi, écriture sur le socket, lecture, file de chaque abonnement). Chaque réveil d'un thread en attente coûte quelques microsecondes. Le routage et la sérialisation ne comptent que pour moins d'une microseconde.
+- **Queue de distribution** : les pics de 10 à 15 ms viennent des **pauses du ramasse-miettes du routeur**. Son tampon de rejeu garde jusqu'à 100 000 événements vivants (1 000 par sujet), sous forme d'objets : chaque collection doit les promouvoir, et chacune coûte environ 10 ms. Les autres processus ne marquent presque pas de pause. Essais : le GC serveur fait tomber le p99 à 100 000 événements/s à 0,35 ms, mais chaque pause dure toujours environ 10 ms. Un budget de génération 0 plus grand espace les collections, mais les allonge.
+- **Cible de 10 µs au p99** : **non tenue**, de loin : la médiane seule est à 35 µs. Avec une conception asynchrone, chaque saut de thread attend un réveil. Pour l'atteindre, chaque processus devrait consacrer des threads qui tournent sans jamais dormir. Le chemin critique (`NF-01`) reste dans un seul processus, sans IPC ([02-architecture.md](02-architecture.md) §1, principe 2).
+
+---
+
+## 11. À venir
+
+
 - **Files de distribution d'un client** : bornes des files internes à chaque abonnement (§9.8).

@@ -47,6 +47,14 @@ jobs:
       - name: Test
         run: dotnet test --solution Njord.slnx --configuration Release --no-build
 
+      # The measures run once, briefly and without threshold, so that they keep working; CI machines are too noisy to
+      # judge a regression: real measures run on a workstation (docs/04-protocole-bus.md §10).
+      - name: Benchmarks smoke run
+        run: dotnet benchmarks/Njord.Benchmarks/bin/Release/net10.0/Njord.Benchmarks.dll --filter "*" --job Dry --inProcess
+
+      - name: End-to-end measure smoke run
+        run: dotnet benchmarks/Njord.Benchmarks/bin/Release/net10.0/Njord.Benchmarks.dll e2e --quick
+
       # dotnet format analyses the Debug configuration: the source generators must be built in Debug, otherwise the
       # generated code is missing and usings needed only by generated types are reported as unnecessary.
       - name: Build source generators for the format check

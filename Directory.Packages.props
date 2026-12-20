@@ -16,8 +16,9 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
   </ItemGroup>
-  <!-- Test-only packages (never shipped). -->
+  <!-- Test and benchmark packages (never shipped). -->
   <ItemGroup>
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
 </Project>

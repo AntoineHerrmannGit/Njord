@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Measures of the message bus (docs/04-protocole-bus.md §10): BenchmarkDotNet for its pieces, and an end-to-end
+       measure between real processes, the same executable started again as a peer. Never shipped. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Njord.Benchmarks</RootNamespace>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Infrastructure\Njord.Bus\Njord.Bus.csproj" />
+    <ProjectReference Include="..\..\src\Core\Njord.Contracts\Njord.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+  </ItemGroup>
+
+</Project>
