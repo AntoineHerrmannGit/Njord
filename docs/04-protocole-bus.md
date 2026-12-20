@@ -312,7 +312,13 @@ dotnet run --project benchmarks/Njord.Benchmarks -c Release -- e2e
 
 ### 10.1 Cibles
 
-Fixées le 20/12/2026, pour le bus entre deux processus : au moins **100 000 événements par seconde**, et une latence attendue de **10 µs au p99** par événement.
+Pour le bus entre deux processus, du publieur au gestionnaire de l'abonné :
+
+- **Débit** : au moins **100 000 événements par seconde**.
+- **Latence, cible actuelle** : **p99 ≤ 200 µs à 100 000 événements par seconde**. Retenue le 20/12/2026 après la mesure (§10.2), qui la tient avec de la marge.
+- **Latence, à terme** : **10 µs au p99**, la cible visée au départ. Elle demande de refondre le transport : inscrite en dette technique ([02-architecture.md](02-architecture.md) §18, `DT-01`).
+
+Le chemin critique (`NF-01`) garde sa propre cible, la microseconde, dans un seul processus et sans IPC.
 
 ### 10.2 Résultats du 20/12/2026
 
@@ -355,7 +361,7 @@ Avant correctif (tampon de rejeu en objets, GC de station de travail partout) :
 - **Médiane** : environ 32 µs. Un événement traverse trois processus et passe six fois d'un thread à un autre (file d'envoi, écriture sur le socket, lecture, file de chaque abonnement). Chaque réveil d'un thread en attente coûte quelques microsecondes. Le routage et la sérialisation ne comptent que pour moins d'une microseconde.
 - **Queue de distribution, avant correctif** : les pics de 10 à 15 ms venaient des **pauses du ramasse-miettes du routeur**. Son tampon de rejeu gardait jusqu'à 100 000 événements vivants (1 000 par sujet), sous forme d'objets (entrée, trame, sujet) : chaque collection devait les promouvoir, pour environ 10 ms chacune. Les autres processus ne marquaient presque pas de pause. Le GC serveur seul faisait tomber le p99 à 0,35 ms, mais chaque pause durait toujours environ 10 ms.
 - **Après correctif** : le p99 à 100 000 événements/s passe de 11,8 ms à **moins de 90 µs**, le p99,9 de 15 ms à moins de 0,3 ms. Le GC serveur du routeur ne change plus rien de mesurable, ni en bien ni en mal : ses collections sont devenues courtes.
-- **Cible de 10 µs au p99** : **non tenue**, de loin : la médiane seule est à 32 µs, et le p99 à 80 µs environ. Avec une conception asynchrone, chaque saut de thread attend un réveil. Pour l'atteindre, chaque processus devrait consacrer des threads qui tournent sans jamais dormir. Le chemin critique (`NF-01`) reste dans un seul processus, sans IPC ([02-architecture.md](02-architecture.md) §1, principe 2).
+- **Cibles** : le débit et la cible actuelle de latence sont tenus. La cible de 10 µs au p99 **ne l'est pas**, de loin : la médiane seule est à 32 µs, et le p99 à 80 µs environ. Avec une conception asynchrone, chaque saut de thread attend un réveil. Pour l'atteindre, chaque processus devrait consacrer des threads qui tournent sans jamais dormir. Le chemin critique (`NF-01`) reste dans un seul processus, sans IPC ([02-architecture.md](02-architecture.md) §1, principe 2).
 
 ### 10.4 Correctifs
 

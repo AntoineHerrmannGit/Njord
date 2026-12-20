@@ -524,3 +524,13 @@ Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-prat
 | Q5 | Faisabilité de l'affinité CPU et de l'isolation de cœurs sous Windows et Linux, et gains mesurés. | J2 |
 | Q6 | Politique de gestion des ordres ouverts lorsqu'une stratégie plante en live (annuler, conserver, couvrir). | J2 |
 | Q7 | Comportement de Live si le Host est indisponible de façon prolongée (stockage local tampon des données à enregistrer). | J2 |
+
+---
+
+## 18. Dette technique
+
+Ce qui est volontairement laissé en deçà d'une cible, avec ce qu'il faudra faire pour l'atteindre.
+
+| Id | Dette | Cible à terme | Piste | Origine |
+|---|---|---|---|---|
+| DT-01 | Latence du bus entre processus : p99 de 80 à 90 µs à 100 000 événements/s, pour une cible actuelle de 200 µs. La médiane (32 µs) vient des réveils de thread : un événement passe six fois d'un thread à un autre sur trois processus. | **10 µs au p99** entre deux processus. | Retirer les files intermédiaires (traiter les trames dans la boucle de lecture du socket), puis des threads dédiés qui attendent activement sur chaque lien, sans `async` sur le chemin ; mesurer chaque pas avec `e2e`. | [04-protocole-bus.md](04-protocole-bus.md) §10, mesures du 20/12/2026. |
