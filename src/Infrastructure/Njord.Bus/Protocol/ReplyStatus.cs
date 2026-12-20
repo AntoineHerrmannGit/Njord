@@ -14,4 +14,10 @@ public enum ReplyStatus : byte
 
     /// <summary>The responder failed while handling the message.</summary>
     Failed = 4,
+
+    /// <summary>
+    /// The handler or responder had too many messages waiting: the message was refused at once, never handled
+    /// (docs/04-protocole-bus.md §9.8). The sender may try again later.
+    /// </summary>
+    Busy = 5,
 }

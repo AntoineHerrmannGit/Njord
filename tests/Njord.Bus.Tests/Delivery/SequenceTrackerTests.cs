@@ -15,7 +15,7 @@ public sealed class SequenceTrackerTests
     private static readonly BusTopic _quote1842 = new("md.quote.1842");
     private static readonly ProducerTopic _source = new(_feed, _quote1842);
 
-    private readonly OrderedQueue _queue = new();
+    private readonly OrderedQueue _queue = new(10_000, () => { });
     private readonly List<(ProducerTopic Source, long After)> _asked = [];
 
     #region Live flow

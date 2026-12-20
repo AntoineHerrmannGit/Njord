@@ -24,17 +24,21 @@ internal sealed class LocalSubscription : IDisposable
     /// <param name="handle">Handles one frame; its exceptions must be handled inside.</param>
     /// <param name="handleGap">Handles one gap; its exceptions must be handled inside.</param>
     /// <param name="askReplay">Asks the router for the events of a source after a sequence number.</param>
+    /// <param name="onFallingBehind">Called each time the queue becomes full and starts refusing messages.</param>
     public LocalSubscription(
         SubscriptionRoute route,
         SubscriptionOptions options,
         Timestamp since,
         Func<BusFrame, CancellationToken, ValueTask> handle,
         Func<BusGap, CancellationToken, ValueTask> handleGap,
-        Action<LocalSubscription, ProducerTopic, long> askReplay)
+        Action<LocalSubscription, ProducerTopic, long> askReplay,
+        Action onFallingBehind)
     {
         Route = route;
         Since = since;
-        _queue = options.Mode == DeliveryMode.LatestPerTopic ? new ConflatingQueue() : new OrderedQueue();
+        _queue = options.Mode == DeliveryMode.LatestPerTopic
+            ? new ConflatingQueue()
+            : new OrderedQueue(options.MaximumQueuedMessages, onFallingBehind);
         if (route.Kind == MessageKind.Event)
         {
             _tracker = new SequenceTracker(options.CatchUp, _queue, (source, after) => askReplay(this, source, after));
@@ -52,16 +56,19 @@ internal sealed class LocalSubscription : IDisposable
 
     #region Reception
 
-    public void Accept(BusFrame frame)
+    /// <summary>
+    /// Takes a frame routed to the subscription. False when its queue is full and refused the frame: a command or a
+    /// request must then be answered at once; an event is reported as a gap later.
+    /// </summary>
+    public bool Accept(BusFrame frame)
     {
         if (_tracker == null)
         {
-            _queue.Enqueue(frame);
+            return _queue.Enqueue(frame);
         }
-        else
-        {
-            _tracker.Accept(frame);
-        }
+
+        _tracker.Accept(frame);
+        return true;
     }
 
     private async Task RunAsync()

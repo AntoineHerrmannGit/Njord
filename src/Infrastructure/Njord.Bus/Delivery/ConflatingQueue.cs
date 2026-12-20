@@ -18,7 +18,7 @@ internal sealed class ConflatingQueue : ISubscriptionQueue
     private readonly Channel<SubscriptionItem> _pending = Channel.CreateUnbounded<SubscriptionItem>(
         new UnboundedChannelOptions { SingleReader = true });
 
-    public void Enqueue(BusFrame frame)
+    public bool Enqueue(BusFrame frame)
     {
         var topic = frame.Envelope.Topic;
         lock (_gate)
@@ -26,7 +26,7 @@ internal sealed class ConflatingQueue : ISubscriptionQueue
             if (_latest.ContainsKey(topic))
             {
                 _latest[topic] = frame;
-                return;
+                return true;
             }
 
             var isQueued = _pending.Writer.TryWrite(new SubscriptionItem(frame, null));
@@ -34,6 +34,8 @@ internal sealed class ConflatingQueue : ISubscriptionQueue
             {
                 _latest[topic] = frame;
             }
+
+            return true;
         }
     }
 

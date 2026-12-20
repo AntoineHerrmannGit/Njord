@@ -36,4 +36,10 @@ internal static partial class BusClientLog
 
     [LoggerMessage(EventId = 1010, Level = LogLevel.Information, Message = "A command received again on '{Topic}' gets the reply of its first copy, without being handled again")]
     public static partial void CommandReceivedAgain(ILogger logger, BusTopic topic);
+
+    [LoggerMessage(EventId = 1011, Level = LogLevel.Warning, Message = "A subscription to '{Pattern}' fell behind: {Limit} messages wait for its handler; events are set aside and will be reported as gaps, commands and requests answered busy")]
+    public static partial void SubscriptionFellBehind(ILogger logger, string pattern, int limit);
+
+    [LoggerMessage(EventId = 1012, Level = LogLevel.Warning, Message = "A {Kind} on '{Topic}' was refused: its handler is busy")]
+    public static partial void RefusedBusy(ILogger logger, MessageKind kind, BusTopic topic);
 }

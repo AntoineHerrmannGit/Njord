@@ -149,6 +149,7 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(handler);
+        options.Validate();
         return AddSubscription(pattern, MessageKind.Event, TMessage.MessageType, options, async (frame, cancellationToken) =>
         {
             var envelope = frame.Envelope;
@@ -396,7 +397,28 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
 
         if (_subscriptions.TryGetValue(subscriptionId, out var subscription))
         {
-            subscription.Accept(frame);
+            var isAccepted = subscription.Accept(frame);
+            var isQuestion = frame.Envelope.Kind == MessageKind.Command || frame.Envelope.Kind == MessageKind.Request;
+            if (!isAccepted && isQuestion)
+            {
+                _ = RefuseAsBusyAsync(frame.Envelope);
+            }
+        }
+    }
+
+    /// <summary>Answers at once a command or a request its handler had no room for: it was never handled.</summary>
+    private async Task RefuseAsBusyAsync(BusEnvelope question)
+    {
+        BusClientLog.RefusedBusy(_logger, question.Kind, question.Topic);
+        var failure = new ReplyFailure(ReplyStatus.Busy, $"The handler of '{question.Topic}' is busy: too many messages wait for it.");
+        try
+        {
+            await _connection.SendAsync(ReplyFrame(question, failure), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException || exception is ObjectDisposedException)
+        {
+            // The router is gone: the asker sends its message again once reconnected, or learns it by its timeout.
+            BusClientLog.ReplyNotSent(_logger, question.Topic.ToString(), exception);
         }
     }
 
@@ -405,7 +427,14 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(pattern);
         var route = new SubscriptionRoute(Interlocked.Increment(ref _lastSubscriptionId), pattern, kind, messageType);
-        _subscriptions[route.Id] = new LocalSubscription(route, options, _clock.Now, handle, GapHandlerOf(pattern, options.OnGap), AskReplay);
+        _subscriptions[route.Id] = new LocalSubscription(
+            route,
+            options,
+            _clock.Now,
+            handle,
+            GapHandlerOf(pattern, options.OnGap),
+            AskReplay,
+            () => BusClientLog.SubscriptionFellBehind(_logger, pattern.ToString(), options.MaximumQueuedMessages));
         _connection.Subscribe(route);
         return new SubscriptionHandle(this, route.Id);
     }
