@@ -19,6 +19,11 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
 {
     private const long InboxSubscriptionId = 0;
 
+    /// <summary>
+    /// How long a stopping subscription may take to process the messages already queued; past it, they are dropped.
+    /// </summary>
+    private static readonly TimeSpan _drainTimeout = TimeSpan.FromSeconds(5);
+
     private IBusConnection _connection = null!;
     private readonly IClock _clock;
     private readonly TimeProvider _timeProvider;
@@ -201,7 +206,15 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
                 reply = ReplyFrame(envelope, new ReplyFailure(ReplyStatus.Failed, exception.Message));
             }
 
-            await _connection.SendAsync(reply, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await _connection.SendAsync(reply, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException || exception is ObjectDisposedException)
+            {
+                // The router is gone: the asker learns it by its timeout, the subscription goes on.
+                BusClientLog.ReplyNotSent(_logger, pattern.ToString(), exception);
+            }
         });
     }
 
@@ -245,15 +258,6 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
         return new SubscriptionHandle(this, route.Id);
     }
 
-    internal async ValueTask UnsubscribeAsync(long subscriptionId)
-    {
-        _connection.Unsubscribe(subscriptionId);
-        if (_subscriptions.TryRemove(subscriptionId, out var subscription))
-        {
-            await subscription.DisposeAsync().ConfigureAwait(false);
-        }
-    }
-
     private static MessageContext ContextOf(BusEnvelope envelope)
         => new(envelope.Topic, envelope.SentAt, envelope.Sequence);
 
@@ -267,21 +271,75 @@ public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
 
     #endregion
 
-    /// <summary>Disconnects from the router, stops every subscription and cancels the commands and requests still waiting.</summary>
+    #region Graceful shutdown
+
+    /// <summary>
+    /// Stops the process's use of the bus without losing what was already routed to it: unsubscribes every
+    /// subscription, waits until the router has taken it into account, lets the handlers process the messages already
+    /// queued (within a few seconds), then disconnects and cancels the commands and requests still waiting.
+    /// </summary>
     public async ValueTask DisposeAsync()
     {
+        await StopSubscriptionsAsync([.. _subscriptions.Keys]).ConfigureAwait(false);
         await _connection.DisposeAsync().ConfigureAwait(false);
-        foreach (var id in _subscriptions.Keys)
-        {
-            if (_subscriptions.TryRemove(id, out var subscription))
-            {
-                await subscription.DisposeAsync().ConfigureAwait(false);
-            }
-        }
 
         foreach (var pending in _pendingReplies.Values)
         {
             pending.TrySetCanceled();
         }
     }
+
+    internal Task UnsubscribeAsync(long subscriptionId)
+        => StopSubscriptionsAsync([subscriptionId]);
+
+    /// <summary>Unsubscribe, flush, then drain: the order that loses no message already routed to the subscriptions.</summary>
+    private async Task StopSubscriptionsAsync(IReadOnlyList<long> subscriptionIds)
+    {
+        // 1. The router stops routing to these subscriptions: commands go to the other handlers from now on.
+        foreach (var id in subscriptionIds)
+        {
+            _connection.Unsubscribe(id);
+        }
+
+        // 2. Once the router has processed it, nothing more arrives for them.
+        await FlushBeforeStoppingAsync().ConfigureAwait(false);
+
+        // 3. The handlers process what was queued before, then stop.
+        var stops = new List<Task<bool>>();
+        var stopped = new List<LocalSubscription>();
+        foreach (var id in subscriptionIds)
+        {
+            if (_subscriptions.TryRemove(id, out var subscription))
+            {
+                stops.Add(subscription.StopAsync(_drainTimeout, _timeProvider));
+                stopped.Add(subscription);
+            }
+        }
+
+        var drained = await Task.WhenAll(stops).ConfigureAwait(false);
+        for (var index = 0; index < drained.Length; index++)
+        {
+            if (!drained[index])
+            {
+                BusClientLog.SubscriptionNotDrained(_logger, stopped[index].Route.Pattern.ToString(), _drainTimeout);
+            }
+
+            stopped[index].Dispose();
+        }
+    }
+
+    private async Task FlushBeforeStoppingAsync()
+    {
+        try
+        {
+            await _connection.FlushAsync(CancellationToken.None).AsTask().WaitAsync(_drainTimeout, _timeProvider).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is IOException || exception is ObjectDisposedException || exception is TimeoutException)
+        {
+            // The router is gone or does not answer: nothing more will arrive anyway, the subscriptions stop now.
+            BusClientLog.FlushBeforeStoppingFailed(_logger, exception);
+        }
+    }
+
+    #endregion
 }

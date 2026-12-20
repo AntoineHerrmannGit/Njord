@@ -179,6 +179,32 @@ public sealed class SocketBusTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Responder_whose_router_stopped_drops_its_reply_and_stops_cleanly()
+    {
+        // Given a responder busy with a request
+        var answering = new TaskCompletionSource();
+        var answer = new TaskCompletionSource<SquareReply>();
+        var responder = await _bus.ConnectAsync();
+        responder.Respond<SquareRequest, SquareReply>(new TopicPattern("math.square"), (_, _, _) =>
+        {
+            answering.TrySetResult();
+            return new ValueTask<SquareReply>(answer.Task);
+        });
+        await responder.FlushAsync(TestContext.Current.CancellationToken);
+        var asker = await _bus.ConnectAsync();
+        _ = asker.RequestAsync<SquareRequest, SquareReply>(_square, new SquareRequest(3), _timeout, TestContext.Current.CancellationToken);
+        await answering.Task.WaitAsync(_timeout, TestContext.Current.CancellationToken);
+
+        // When the router stops before the reply is ready
+        await _bus.Router.DisposeAsync();
+        await Assert.ThrowsAsync<IOException>(() => responder.FlushAsync(TestContext.Current.CancellationToken).AsTask());
+        answer.SetResult(new SquareReply(9));
+
+        // Then the responder process still stops without failure
+        await responder.DisposeAsync();
+    }
+
+    [Fact]
     public async Task Connecting_without_a_router_fails()
     {
         // Given no router on the path

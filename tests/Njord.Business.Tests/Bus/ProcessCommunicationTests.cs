@@ -13,8 +13,8 @@ namespace Njord.Business.Tests.Bus;
 
 /// <summary>
 /// The processes of the desk talk through the router of the Host, over a Unix socket: a quote received by the market
-/// data process reaches the display of the UI process unchanged, and a process that stops serving is noticed at once
-/// instead of leaving its callers waiting.
+/// data process reaches the display of the UI process unchanged, a process that stops serving is noticed at once
+/// instead of leaving its callers waiting, and a worker that stops loses none of the jobs sent to the pool.
 /// </summary>
 public sealed class ProcessCommunicationTests : IAsyncLifetime
 {
@@ -78,6 +78,49 @@ public sealed class ProcessCommunicationTests : IAsyncLifetime
         Assert.Equal(ReplyStatus.NoResponder, answer.Status);
     }
 
+    [Fact]
+    public async Task Worker_stopping_during_a_backtest_campaign_loses_no_job()
+    {
+        // Given a worker in the middle of the first job of a campaign, then a second worker joining the pool
+        var busy = new TaskCompletionSource();
+        var finish = new TaskCompletionSource();
+        var runs = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var first = await StartProcessAsync();
+        first.Handle<QuoteUpdate>(new TopicPattern("backtest.run"), async (job, _, _) =>
+        {
+            runs.Add($"first:{job.Instrument.Value}");
+            busy.TrySetResult();
+            await finish.Task;
+            return CommandAcknowledgement.Accepted;
+        });
+        await first.FlushAsync(TestContext.Current.CancellationToken);
+        var campaign = await StartProcessAsync();
+        var jobs = new List<Task<RequestResult<CommandAcknowledgement>>> { campaign.SendAsync(new BusTopic("backtest.run"), Job(1), _patience, TestContext.Current.CancellationToken) };
+        await busy.Task.WaitAsync(_patience, TestContext.Current.CancellationToken);
+        var second = await StartProcessAsync();
+        second.Handle<QuoteUpdate>(new TopicPattern("backtest.run"), (job, _, _) =>
+        {
+            runs.Add($"second:{job.Instrument.Value}");
+            return ValueTask.FromResult(CommandAcknowledgement.Accepted);
+        });
+        await second.FlushAsync(TestContext.Current.CancellationToken);
+
+        // When the first worker is stopped while the campaign keeps sending jobs
+        var stopping = first.DisposeAsync().AsTask();
+        for (var number = 2; number <= 6; number++)
+        {
+            jobs.Add(campaign.SendAsync(new BusTopic("backtest.run"), Job(number), _patience, TestContext.Current.CancellationToken));
+        }
+
+        finish.SetResult();
+        await stopping.WaitAsync(_patience, TestContext.Current.CancellationToken);
+        var results = await Task.WhenAll(jobs).WaitAsync(_patience, TestContext.Current.CancellationToken);
+
+        // Then every job is acknowledged and run exactly once
+        Assert.All(results, result => Assert.True(result.Reply!.IsAccepted));
+        Assert.Equal([1, 2, 3, 4, 5, 6], runs.Select(run => int.Parse(run.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture)).Order());
+    }
+
     public async ValueTask DisposeAsync()
     {
         foreach (var process in _processes)
@@ -87,6 +130,9 @@ public sealed class ProcessCommunicationTests : IAsyncLifetime
 
         await _host.DisposeAsync();
     }
+
+    private static QuoteUpdate Job(int number)
+        => new(new InstrumentId(number), _morning, Price.FromDecimal(1m), Quantity.FromDecimal(1m), Price.FromDecimal(2m), Quantity.FromDecimal(1m));
 
     private async Task<BusClient> StartProcessAsync()
     {

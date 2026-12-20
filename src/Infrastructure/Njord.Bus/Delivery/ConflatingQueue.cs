@@ -20,22 +20,44 @@ internal sealed class ConflatingQueue : ISubscriptionQueue
         var topic = frame.Envelope.Topic;
         lock (_gate)
         {
-            var isPending = _latest.ContainsKey(topic);
-            _latest[topic] = frame;
-            if (!isPending)
+            if (_latest.ContainsKey(topic))
             {
-                _pendingTopics.Writer.TryWrite(topic);
+                _latest[topic] = frame;
+                return;
+            }
+
+            var isQueued = _pendingTopics.Writer.TryWrite(topic);
+            if (isQueued)
+            {
+                _latest[topic] = frame;
             }
         }
     }
 
-    public async ValueTask<BusFrame> DequeueAsync(CancellationToken cancellationToken)
+    public bool TryDequeue(out BusFrame frame)
     {
-        var topic = await _pendingTopics.Reader.ReadAsync(cancellationToken).ConfigureAwait(false);
+        frame = null!;
+        if (!_pendingTopics.Reader.TryRead(out var topic))
+        {
+            return false;
+        }
+
         lock (_gate)
         {
-            _latest.Remove(topic, out var frame);
-            return frame!;
+            _latest.Remove(topic, out var latest);
+            frame = latest!;
+            return true;
+        }
+    }
+
+    public ValueTask<bool> WaitToDequeueAsync(CancellationToken cancellationToken)
+        => _pendingTopics.Reader.WaitToReadAsync(cancellationToken);
+
+    public void Complete()
+    {
+        lock (_gate)
+        {
+            _pendingTopics.Writer.TryComplete();
         }
     }
 }

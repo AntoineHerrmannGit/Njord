@@ -12,6 +12,12 @@ internal sealed class OrderedQueue : ISubscriptionQueue
     public void Enqueue(BusFrame frame)
         => _frames.Writer.TryWrite(frame);
 
-    public ValueTask<BusFrame> DequeueAsync(CancellationToken cancellationToken)
-        => _frames.Reader.ReadAsync(cancellationToken);
+    public bool TryDequeue(out BusFrame frame)
+        => _frames.Reader.TryRead(out frame!);
+
+    public ValueTask<bool> WaitToDequeueAsync(CancellationToken cancellationToken)
+        => _frames.Reader.WaitToReadAsync(cancellationToken);
+
+    public void Complete()
+        => _frames.Writer.TryComplete();
 }

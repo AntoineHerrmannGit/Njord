@@ -198,6 +198,17 @@ Le flux d'octets est découpé en messages, chacun préfixé par sa longueur :
 - Envoyer ne bloque jamais : un client lent ne ralentit ni le routeur ni les autres clients. La file d'envoi est **non bornée pour le moment** ; une borne sera ajoutée avec la fiabilité.
 - Si le routeur s'arrête, le client le journalise et tout envoi échoue par une `IOException` explicite ; la reconnexion viendra avec la fiabilité.
 
+### 9.4 Arrêt propre d'un client
+
+Un client qui s'arrête (`BusClient.DisposeAsync`), ou qui abandonne un seul abonnement, ne perd rien de ce qui lui a déjà été routé. L'ordre est :
+
+1. **Désabonnement** : le routeur cesse de lui router des messages ; les commandes suivantes vont aux autres gestionnaires.
+2. **Flush** : une fois le désabonnement traité par le routeur, plus rien de nouveau n'arrive.
+3. **Fermeture** : les gestionnaires traitent les messages déjà en file, puis s'arrêtent. Passé un délai de 5 secondes, le gestionnaire est annulé et le reste de la file abandonné, avec un journal.
+4. **Déconnexion** : la connexion est fermée ; les commandes et requêtes encore en attente de réponse sont annulées.
+
+Un gestionnaire encore en cours peut donc toujours envoyer sa réponse. Si le routeur est déjà perdu, une réponse impossible à envoyer est journalisée, sans interrompre l'arrêt.
+
 ---
 
 ## 10. À venir
