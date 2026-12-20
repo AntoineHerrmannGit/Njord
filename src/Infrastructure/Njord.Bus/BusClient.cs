@@ -1,0 +1,274 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+using Njord.Bus.Delivery;
+using Njord.Bus.Frames;
+using Njord.Bus.Protocol;
+using Njord.Bus.Routing;
+using Njord.Bus.Topics;
+using Njord.Domain.Time;
+using Njord.Serialization;
+
+namespace Njord.Bus;
+
+/// <summary>
+/// The bus of one process, connected to a router. Serializes messages into frames, numbers events by topic, delivers
+/// received frames to local subscriptions, and matches replies to the commands and requests waiting for them through
+/// a private inbox topic.
+/// </summary>
+public sealed class BusClient : IMessageBus, IFrameReceiver, IAsyncDisposable
+{
+    private const long InboxSubscriptionId = 0;
+
+    private readonly IBusConnection _connection;
+    private readonly IClock _clock;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<BusClient> _logger;
+    private readonly BusTopic _inbox = new($"_inbox.{Guid.NewGuid():N}");
+    private readonly ConcurrentDictionary<long, LocalSubscription> _subscriptions = new();
+    private readonly ConcurrentDictionary<Guid, TaskCompletionSource<BusFrame>> _pendingReplies = new();
+    private readonly Dictionary<BusTopic, long> _sequences = [];
+    private readonly Lock _sequencesGate = new();
+    private long _lastSubscriptionId = InboxSubscriptionId;
+
+    /// <summary>Connects a client to a router.</summary>
+    /// <param name="connector">The router: in memory, or the router of the Host.</param>
+    /// <param name="clock">Timestamps the messages sent.</param>
+    /// <param name="timeProvider">Measures the timeouts of commands and requests.</param>
+    /// <param name="logger">Logs the failures of handlers and responders.</param>
+    public BusClient(IBusConnector connector, IClock clock, TimeProvider timeProvider, ILogger<BusClient> logger)
+    {
+        ArgumentNullException.ThrowIfNull(connector);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(logger);
+        _clock = clock;
+        _timeProvider = timeProvider;
+        _logger = logger;
+        _connection = connector.Connect(this);
+        _connection.Subscribe(new SubscriptionRoute(InboxSubscriptionId, TopicPattern.Exactly(_inbox), MessageKind.Reply, MessageTypeId.None));
+    }
+
+    #region Event publication
+
+    /// <inheritdoc/>
+    public ValueTask PublishAsync<TMessage>(BusTopic topic, TMessage message, CancellationToken cancellationToken)
+        where TMessage : IBusMessage<TMessage>
+    {
+        var envelope = BusEnvelope.Event(TMessage.MessageType, topic, NextSequence(topic), _clock.Now);
+        return _connection.SendAsync(new BusFrame(envelope, Serialize(message)), cancellationToken);
+    }
+
+    /// <inheritdoc/>
+    public IAsyncDisposable Subscribe<TMessage>(TopicPattern pattern, DeliveryMode mode, BusHandler<TMessage> handler)
+        where TMessage : IBusMessage<TMessage>
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        return AddSubscription(pattern, MessageKind.Event, TMessage.MessageType, mode, async (frame, cancellationToken) =>
+        {
+            var envelope = frame.Envelope;
+            try
+            {
+                var message = BusPayload.Read<TMessage>(frame.Payload.Span);
+                await handler(message, ContextOf(envelope), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                BusClientLog.HandlerFailed(_logger, pattern.ToString(), envelope.Topic.ToString(), exception);
+            }
+        });
+    }
+
+    private long NextSequence(BusTopic topic)
+    {
+        lock (_sequencesGate)
+        {
+            _sequences.TryGetValue(topic, out var last);
+            _sequences[topic] = last + 1;
+            return last + 1;
+        }
+    }
+
+    #endregion
+
+    #region Requests and commands
+
+    /// <inheritdoc/>
+    public Task<RequestResult<TReply>> RequestAsync<TRequest, TReply>(BusTopic topic, TRequest request, TimeSpan timeout, CancellationToken cancellationToken)
+        where TRequest : IBusMessage<TRequest>
+        where TReply : IBusMessage<TReply>
+        => AskAsync<TRequest, TReply>(MessageKind.Request, topic, request, timeout, cancellationToken);
+
+    /// <inheritdoc/>
+    public IAsyncDisposable Respond<TRequest, TReply>(TopicPattern pattern, BusResponder<TRequest, TReply> responder)
+        where TRequest : IBusMessage<TRequest>
+        where TReply : IBusMessage<TReply>
+        => AddResponder(pattern, MessageKind.Request, responder);
+
+    /// <inheritdoc/>
+    public Task<RequestResult<CommandAcknowledgement>> SendAsync<TCommand>(BusTopic topic, TCommand command, TimeSpan timeout, CancellationToken cancellationToken)
+        where TCommand : IBusMessage<TCommand>
+        => AskAsync<TCommand, CommandAcknowledgement>(MessageKind.Command, topic, command, timeout, cancellationToken);
+
+    /// <inheritdoc/>
+    public IAsyncDisposable Handle<TCommand>(TopicPattern pattern, BusResponder<TCommand, CommandAcknowledgement> handler)
+        where TCommand : IBusMessage<TCommand>
+        => AddResponder(pattern, MessageKind.Command, handler);
+
+    private async Task<RequestResult<TReply>> AskAsync<TMessage, TReply>(
+        MessageKind kind, BusTopic topic, TMessage message, TimeSpan timeout, CancellationToken cancellationToken)
+        where TMessage : IBusMessage<TMessage>
+        where TReply : IBusMessage<TReply>
+    {
+        var messageId = Guid.CreateVersion7();
+        var envelope = kind == MessageKind.Command
+            ? BusEnvelope.Command(TMessage.MessageType, topic, messageId, _inbox, _clock.Now)
+            : BusEnvelope.Request(TMessage.MessageType, topic, messageId, _inbox, _clock.Now);
+        var pending = new TaskCompletionSource<BusFrame>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pendingReplies[messageId] = pending;
+        try
+        {
+            await _connection.SendAsync(new BusFrame(envelope, Serialize(message)), cancellationToken).ConfigureAwait(false);
+            var reply = await pending.Task.WaitAsync(timeout, _timeProvider, cancellationToken).ConfigureAwait(false);
+            return ReadReply<TReply>(reply, topic);
+        }
+        catch (TimeoutException)
+        {
+            return new RequestResult<TReply>(ReplyStatus.TimedOut, $"No reply on '{topic}' within {timeout}.");
+        }
+        finally
+        {
+            _pendingReplies.TryRemove(messageId, out _);
+        }
+    }
+
+    private RequestResult<TReply> ReadReply<TReply>(BusFrame reply, BusTopic topic)
+        where TReply : IBusMessage<TReply>
+    {
+        var messageType = reply.Envelope.MessageType;
+        try
+        {
+            if (messageType == ReplyFailure.MessageType)
+            {
+                var failure = BusPayload.Read<ReplyFailure>(reply.Payload.Span);
+                return new RequestResult<TReply>(failure.Status, failure.Error);
+            }
+
+            if (messageType == TReply.MessageType)
+            {
+                return new RequestResult<TReply>(BusPayload.Read<TReply>(reply.Payload.Span));
+            }
+
+            return new RequestResult<TReply>(ReplyStatus.Failed, $"Unexpected reply type {messageType} on '{topic}'.");
+        }
+        catch (InvalidDataException exception)
+        {
+            BusClientLog.InvalidReply(_logger, topic.ToString(), exception);
+            return new RequestResult<TReply>(ReplyStatus.Failed, $"Invalid reply on '{topic}': {exception.Message}");
+        }
+    }
+
+    private SubscriptionHandle AddResponder<TRequest, TReply>(TopicPattern pattern, MessageKind kind, BusResponder<TRequest, TReply> responder)
+        where TRequest : IBusMessage<TRequest>
+        where TReply : IBusMessage<TReply>
+    {
+        ArgumentNullException.ThrowIfNull(responder);
+        return AddSubscription(pattern, kind, TRequest.MessageType, DeliveryMode.EveryMessage, async (frame, cancellationToken) =>
+        {
+            var envelope = frame.Envelope;
+            BusFrame reply;
+            try
+            {
+                var request = BusPayload.Read<TRequest>(frame.Payload.Span);
+                var answer = await responder(request, ContextOf(envelope), cancellationToken).ConfigureAwait(false);
+                reply = ReplyFrame(envelope, answer);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                BusClientLog.ResponderFailed(_logger, pattern.ToString(), envelope.Topic.ToString(), exception);
+                reply = ReplyFrame(envelope, new ReplyFailure(ReplyStatus.Failed, exception.Message));
+            }
+
+            await _connection.SendAsync(reply, cancellationToken).ConfigureAwait(false);
+        });
+    }
+
+    private BusFrame ReplyFrame<TReply>(BusEnvelope question, TReply answer)
+        where TReply : IBusMessage<TReply>
+    {
+        var envelope = BusEnvelope.Reply(TReply.MessageType, question.ReplyTo, question.MessageId, _clock.Now);
+        return new BusFrame(envelope, Serialize(answer));
+    }
+
+    #endregion
+
+    #region Reception
+
+    /// <inheritdoc/>
+    void IFrameReceiver.Deliver(BusFrame frame, long subscriptionId)
+    {
+        if (subscriptionId == InboxSubscriptionId)
+        {
+            if (_pendingReplies.TryRemove(frame.Envelope.CorrelationId, out var pending))
+            {
+                pending.TrySetResult(frame);
+            }
+
+            return;
+        }
+
+        if (_subscriptions.TryGetValue(subscriptionId, out var subscription))
+        {
+            subscription.Enqueue(frame);
+        }
+    }
+
+    private SubscriptionHandle AddSubscription(
+        TopicPattern pattern, MessageKind kind, MessageTypeId messageType, DeliveryMode mode, Func<BusFrame, CancellationToken, ValueTask> handle)
+    {
+        ArgumentNullException.ThrowIfNull(pattern);
+        var route = new SubscriptionRoute(Interlocked.Increment(ref _lastSubscriptionId), pattern, kind, messageType);
+        _subscriptions[route.Id] = new LocalSubscription(route, mode, handle);
+        _connection.Subscribe(route);
+        return new SubscriptionHandle(this, route.Id);
+    }
+
+    internal async ValueTask UnsubscribeAsync(long subscriptionId)
+    {
+        _connection.Unsubscribe(subscriptionId);
+        if (_subscriptions.TryRemove(subscriptionId, out var subscription))
+        {
+            await subscription.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static MessageContext ContextOf(BusEnvelope envelope)
+        => new(envelope.Topic, envelope.SentAt, envelope.Sequence);
+
+    private static ReadOnlyMemory<byte> Serialize<TMessage>(TMessage message)
+        where TMessage : IBusMessage<TMessage>
+    {
+        var payload = new byte[BusPayload.GetSize(message)];
+        BusPayload.Write(payload, message);
+        return payload;
+    }
+
+    #endregion
+
+    /// <summary>Disconnects from the router, stops every subscription and cancels the commands and requests still waiting.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        await _connection.DisposeAsync().ConfigureAwait(false);
+        foreach (var id in _subscriptions.Keys)
+        {
+            if (_subscriptions.TryRemove(id, out var subscription))
+            {
+                await subscription.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        foreach (var pending in _pendingReplies.Values)
+        {
+            pending.TrySetCanceled();
+        }
+    }
+}
