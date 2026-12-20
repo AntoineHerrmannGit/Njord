@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 10 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, mesures (§10). |
+| **Statut** | Version 11 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, files bornées de bout en bout, mesures (§10). |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -154,7 +154,7 @@ Une trame est une enveloppe suivie du contenu (§2). Le routeur ne lit que l'env
 
 | Id | Message | Contenu |
 |---|---|---|
-| 1 | `ReplyFailure` | `Status` (`uint8` : 2 pas de destinataire, 4 échec du gestionnaire), `Error` (chaîne) |
+| 1 | `ReplyFailure` | `Status` (`uint8` : 2 pas de destinataire, 4 échec du gestionnaire, 5 gestionnaire occupé, §9.8), `Error` (chaîne) |
 | 2 | `CommandAcknowledgement` | `IsAccepted` (booléen), `Reason` (chaîne nullable) |
 
 La réponse à une commande est un `CommandAcknowledgement`. Celle d'une requête est le message attendu, ou un `ReplyFailure` à la place. L'expiration du délai est constatée par l'émetteur seul ; elle ne circule pas sur le bus.
@@ -266,7 +266,10 @@ Chaque bout d'une connexion a une file d'envoi bornée (`BusQueueLimits`, dans `
 - **Côté routeur** : le routeur n'attend jamais un client, ce qui ralentirait tous les autres. Un client dont la file atteint la borne lit trop lentement : il est **déconnecté** aussitôt, sa file abandonnée, avec un journal (`ClientTooSlow`). Il se reconnecte seul (§9.7) et rattrape les événements de sa file abandonnée (§9.9).
 - **Côté client** : un envoi (`PublishAsync`, `SendAsync`, `RequestAsync`, réponses comprises) **attend qu'il y ait de la place**, en respectant son `CancellationToken`. Un producteur trop rapide pour un routeur lent ou figé est ainsi ralenti au lieu de remplir la mémoire. Si la connexion est perdue pendant l'attente, l'envoi échoue par `BusDisconnectedException`, ou, si la place s'est libérée juste avant la perte, part dans la file et se perd avec elle, comme tout message déjà en file.
 - Le Host règle ses bornes dans la section `Njord:Bus` de sa configuration (`MaximumQueueBytes`, `MaximumQueueMessages`).
-- Limite : les files de distribution internes à un client (une par abonnement) ne sont pas encore bornées ; un gestionnaire lent y accumule les messages reçus.
+- **Files de distribution d'un client** (une par abonnement, entre le socket et le gestionnaire) : un gestionnaire lent ne ralentit jamais le socket, les autres abonnements du processus, ni ses réponses et ses heartbeats. Le dépassement est journalisé (`SubscriptionFellBehind`), une fois par épisode.
+  - **Abonnement à tous les événements** (`EveryMessage`) : au plus **10 000 événements** en attente, réglable par abonnement (`SubscriptionOptions.MaximumQueuedMessages`). Au-delà, les nouveaux événements sont écartés jusqu'à ce que le gestionnaire ait rattrapé la moitié de sa file. Ils lui sont alors signalés comme des trous, un par source (§9.9 : sujet, producteur, premier et dernier numéros écartés), à leur place dans le flux : après les événements reçus avant eux et avant ceux reçus après. Ils ne sont pas rejoués : ce serait remettre dans la file ce qu'elle n'a pas pu absorber. Le service se resynchronise par un snapshot. Les trous trouvés au rattrapage sont toujours admis et ne comptent pas dans la borne.
+  - **Abonnement au dernier état par sujet** (`LatestPerTopic`) : déjà borné par son nombre de sujets, sans autre borne.
+  - **Gestionnaire de commandes, répondeur** : même borne de 10 000 messages. Au-delà, la commande ou la requête reçoit **aussitôt** une `ReplyFailure` de statut **`Busy`**, sans que le gestionnaire soit appelé ni que la commande soit retenue comme traitée (§9.10). L'émetteur sait qu'elle n'a pas été exécutée, et décide de réessayer.
 
 ### 9.9 Rejeu et détection des trous
 
@@ -372,5 +375,4 @@ Avant correctif (tampon de rejeu en objets, GC de station de travail partout) :
 
 ## 11. À venir
 
-
-- **Files de distribution d'un client** : bornes des files internes à chaque abonnement (§9.8).
+Rien de prévu sur le bus pour J1. La latence de 10 µs au p99 à terme est inscrite en dette technique ([02-architecture.md](02-architecture.md) §18, `DT-01`). Le client Python du bus viendra avec J2 (ADR-019).

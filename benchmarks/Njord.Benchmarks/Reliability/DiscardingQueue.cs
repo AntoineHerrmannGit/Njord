@@ -9,9 +9,10 @@ internal sealed class DiscardingQueue : ISubscriptionQueue
 {
     public long Received { get; private set; }
 
-    public void Enqueue(BusFrame frame)
+    public bool Enqueue(BusFrame frame)
     {
         Received++;
+        return true;
     }
 
     public void EnqueueGap(BusGap gap)
