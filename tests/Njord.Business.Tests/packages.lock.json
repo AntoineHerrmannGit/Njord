@@ -391,6 +391,12 @@
           "Njord.Serialization": "[1.0.0, )"
         }
       },
+      "njord.data": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
       "njord.domain": {
         "type": "Project"
       },

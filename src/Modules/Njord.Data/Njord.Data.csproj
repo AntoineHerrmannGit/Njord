@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: local history of market data, its sources and its cache (architecture §6.2, §7.1). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Data</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -24,4 +24,9 @@ public readonly record struct Quote(
     Price Bid,
     Quantity BidSize,
     Price Ask,
-    Quantity AskSize);
+    Quantity AskSize) : IMarketDataEvent
+{
+    /// <summary>The exchange time.</summary>
+    public Timestamp EventTime
+        => ExchangeTime;
+}

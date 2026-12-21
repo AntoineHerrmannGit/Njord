@@ -8,7 +8,7 @@ namespace Njord.Domain.MarketData;
 /// A time bar: open, high, low, close and volume of an instrument over one period. Its prices are consistent (the low
 /// is the lowest, the high the highest); a bar is only known once its period is over, at <see cref="End"/>.
 /// </summary>
-public readonly record struct Bar
+public readonly record struct Bar : IMarketDataEvent
 {
     /// <summary>Creates a bar.</summary>
     /// <exception cref="ArgumentException">
@@ -71,6 +71,10 @@ public readonly record struct Bar
     /// <summary>End of the bar, excluded: the instant the bar becomes known.</summary>
     public Timestamp End
         => Start + Period.Length;
+
+    /// <summary>The start of the bar.</summary>
+    public Timestamp EventTime
+        => Start;
 
     /// <summary>Price of the first trade.</summary>
     public Price Open { get; }
