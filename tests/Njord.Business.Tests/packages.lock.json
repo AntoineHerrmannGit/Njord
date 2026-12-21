@@ -374,9 +374,9 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
-          "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
           "Njord.Composition": "[1.0.0, )",
-          "Njord.Domain": "[1.0.0, )"
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Reference": "[1.0.0, )"
         }
       },
       "njord.domain": {
@@ -399,6 +399,7 @@
           "Njord.Platform": "[1.0.0, )",
           "Njord.Plugins": "[1.0.0, )",
           "Njord.Plugins.Abstractions": "[1.0.0, )",
+          "Njord.Reference": "[1.0.0, )",
           "Njord.Security": "[1.0.0, )",
           "Njord.Storage": "[1.0.0, )"
         }
@@ -426,6 +427,13 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )"
         }
       },
+      "njord.reference": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
       "njord.security": {
         "type": "Project"
       },
@@ -438,6 +446,7 @@
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
           "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
+          "Njord.Reference": "[1.0.0, )",
           "ParquetSharp": "[26.0.0, )"
         }
       },

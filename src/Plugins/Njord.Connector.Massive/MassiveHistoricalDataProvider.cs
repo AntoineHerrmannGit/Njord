@@ -87,7 +87,7 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
 
         var retrievedAt = _clock.Now;
         var fetchedDays = new List<FetchedDay<TEvent>>();
-        foreach (var run in RunsOfSameCode(series.Instrument, days))
+        foreach (var run in await RunsOfSameCodeAsync(series.Instrument, days, cancellationToken))
         {
             if (run.Code is null)
             {
@@ -116,12 +116,12 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
         return new ProviderResponse<TEvent>(provenance, fetchedDays);
     }
 
-    private List<CodeRun> RunsOfSameCode(InstrumentId instrument, DayRange days)
+    private async Task<List<CodeRun>> RunsOfSameCodeAsync(InstrumentId instrument, DayRange days, CancellationToken cancellationToken)
     {
         var runs = new List<CodeRun>();
         foreach (var day in days.Days)
         {
-            var code = _codes.FindCode(instrument, Source, day);
+            var code = await _codes.FindCodeAsync(instrument, Source, day, cancellationToken);
             if (runs.Count > 0 && runs[^1].Code == code)
             {
                 runs[^1] = runs[^1] with { Days = new DayRange(runs[^1].Days.First, day) };

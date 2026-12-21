@@ -55,6 +55,23 @@ public sealed class LocalDiskBackend : IStorageBackend
 
     /// <inheritdoc />
     public void CreateAtomically(string path, Action<Stream> write)
+        => WriteAtomically(path, write, overwrite: false);
+
+    /// <inheritdoc />
+    public void ReplaceAtomically(string path, Action<Stream> write)
+        => WriteAtomically(path, write, overwrite: true);
+
+    /// <inheritdoc />
+    public void Delete(string path)
+    {
+        var fullPath = FullPath(path);
+        if (File.Exists(fullPath))
+        {
+            File.Delete(fullPath);
+        }
+    }
+
+    private void WriteAtomically(string path, Action<Stream> write, bool overwrite)
     {
         ArgumentNullException.ThrowIfNull(write);
         var fullPath = FullPath(path);
@@ -68,17 +85,13 @@ public sealed class LocalDiskBackend : IStorageBackend
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(temporaryPath, fullPath, overwrite: false);
+            File.Move(temporaryPath, fullPath, overwrite);
         }
         finally
         {
             File.Delete(temporaryPath);
         }
     }
-
-    /// <inheritdoc />
-    public void Delete(string path)
-        => File.Delete(FullPath(path));
 
     private string FullPath(string relativePath)
     {

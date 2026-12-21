@@ -15,6 +15,6 @@ internal sealed class DatedCodes : IProviderCodes
     public void SetFrom(InstrumentId instrument, DateOnly from, string code)
         => _codes.Add((instrument, from, code));
 
-    public string? FindCode(InstrumentId instrument, DataSource source, DateOnly day)
-        => _codes.Where(code => code.Instrument == instrument && code.From <= day).OrderBy(code => code.From).Select(code => code.Code).LastOrDefault();
+    public Task<string?> FindCodeAsync(InstrumentId instrument, DataSource source, DateOnly day, CancellationToken cancellationToken)
+        => Task.FromResult(_codes.Where(code => code.Instrument == instrument && code.From <= day).OrderBy(code => code.From).Select(code => code.Code).LastOrDefault());
 }

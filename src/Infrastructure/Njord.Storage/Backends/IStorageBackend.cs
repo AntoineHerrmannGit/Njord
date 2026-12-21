@@ -24,6 +24,12 @@ public interface IStorageBackend
     /// <exception cref="IOException">The file already exists.</exception>
     void CreateAtomically(string path, Action<Stream> write);
 
+    /// <summary>
+    /// Writes the file <paramref name="path"/>, created or replaced, from what <paramref name="write"/> writes: readers
+    /// see the old content or the new one whole, never a part. Nothing changes if <paramref name="write"/> throws.
+    /// </summary>
+    void ReplaceAtomically(string path, Action<Stream> write);
+
     /// <summary>Deletes a file; does nothing when it does not exist.</summary>
     void Delete(string path);
 }

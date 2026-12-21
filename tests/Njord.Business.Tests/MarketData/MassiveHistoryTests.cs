@@ -7,6 +7,7 @@ using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Numerics;
 using Njord.Domain.Time;
+using Njord.Reference;
 
 namespace Njord.Business.Tests.MarketData;
 
@@ -25,18 +26,23 @@ public sealed class MassiveHistoryTests : IDisposable
     private readonly MassiveStub _stub = new();
     private readonly KeyRing _keys = new();
     private readonly HttpClient _http;
+    private readonly InstrumentReference _reference;
     private readonly HistoricalDataService _history;
 
     public MassiveHistoryTests()
     {
         _http = new HttpClient(_stub);
-        var codes = new FixedProviderCodes([new ProviderCode(_massive, _apple, "AAPL")]);
+        _reference = new InstrumentReference(new InMemoryReferenceDataStore([ReferenceSamples.Apple(_apple, "AAPL")]));
+        var codes = new ReferenceProviderCodes(_reference);
         var massive = new MassiveHistoricalDataProvider(_http, MassiveOptions.FreePlan, _keys, codes, _clock);
         _history = new HistoricalDataService(new InMemoryMarketDataStore(), new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([massive]), new NoMarketDataCache(), _clock);
     }
 
     public void Dispose()
-        => _http.Dispose();
+    {
+        _http.Dispose();
+        _reference.Dispose();
+    }
 
     [Fact]
     public async Task Week_of_minute_bars_costs_one_call_of_the_five_a_minute_allowed()

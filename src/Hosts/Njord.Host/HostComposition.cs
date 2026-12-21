@@ -8,6 +8,7 @@ using Njord.Data;
 using Njord.Data.History;
 using Njord.Platform;
 using Njord.Plugins;
+using Njord.Reference;
 using Njord.Storage;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
@@ -16,7 +17,7 @@ namespace Njord.Host;
 
 /// <summary>
 /// Composes the Host process from the extension classes of its projects: the time, the router of the bus, the market
-/// data history in the data folder (architecture §7.1), the secrets file and the plugins. Nothing is created on disk
+/// data history and the instrument reference in the data folder (architecture §7.1), the secrets file and the plugins. Nothing is created on disk
 /// before it is needed. The container is checked when built: a missing service stops the Host at once.
 /// </summary>
 public static class HostComposition
@@ -27,7 +28,7 @@ public static class HostComposition
     /// <summary>Section of the bus router.</summary>
     public const string BusSection = "Njord:Bus";
 
-    /// <summary>Section of the market data history: data folder, secrets file, code table.</summary>
+    /// <summary>Section of the data: data folder, secrets file.</summary>
     public const string DataSection = "Njord:Data";
 
     /// <summary>The contracts of the installation: every process must declare exactly these to join the bus.</summary>
@@ -51,9 +52,11 @@ public static class HostComposition
             .AddSystemTime()
             .AddSocketBusRouter(builder.Configuration.GetSection(BusSection), Catalogs)
             .AddParquetMarketDataStore(data)
+            .AddJsonReferenceDataStore(data)
+            .AddInstrumentReference()
             .AddFileSecrets(data)
             .AddSharedHttpClient()
-            .AddMarketDataHistory(data)
+            .AddMarketDataHistory()
             .AddPlugins(builder.Configuration, Process);
         builder.Services.AddHostedService<BusRouterService>();
         builder.Services.AddHostedService<PluginReportService>();
