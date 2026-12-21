@@ -389,6 +389,14 @@
           "Njord.Serialization": "[1.0.0, )"
         }
       },
+      "njord.connector.massive": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Data": "[1.0.0, )",
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Security": "[1.0.0, )"
+        }
+      },
       "njord.contracts": {
         "type": "Project",
         "dependencies": {
@@ -424,8 +432,12 @@
       "njord.platform": {
         "type": "Project",
         "dependencies": {
-          "Njord.Domain": "[1.0.0, )"
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Security": "[1.0.0, )"
         }
+      },
+      "njord.security": {
+        "type": "Project"
       },
       "njord.serialization": {
         "type": "Project"

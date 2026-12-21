@@ -485,3 +485,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Secrets of a developer, never committed (the secret provider reads them outside the repository).
+secrets.json

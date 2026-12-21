@@ -142,6 +142,7 @@ Commande `Njord.Benchmarks parquet` (`--quick` pour une exécution courte, joué
 - **Débit** : ParquetSharp écrit environ 19 millions de transactions par seconde et en relit 31 millions ; une année de 250 jours d'un instrument liquide (1 M transactions par jour) tient en 2 Go et se relit en une dizaine de secondes.
 - **Lecture** : la lecture d'un jour alloue environ 150 Mo gérés pour 1 M transactions (tableaux de colonnes et tableau d'événements) ; à réduire dans le store fichiers (tampons réutilisés, lecture par groupe).
 - **Données synthétiques** : plus régulières que des données réelles, elles favorisent l'encodage ; le choix de la compression sera vérifié sur les données du premier fournisseur.
+- **Vérification sur données réelles** : `Njord.Benchmarks massive` charge des barres minute réelles de Massive dans un store, et `check_store.py` relit tout store avec pyarrow (schéma, métadonnées, nom de fichier, jour, ordre). L'abonnement gratuit ne donne pas de transactions : la compression des ticks sera re-mesurée avec un abonnement qui les inclut.
 
 ### 6.3 Lecture depuis Python
 

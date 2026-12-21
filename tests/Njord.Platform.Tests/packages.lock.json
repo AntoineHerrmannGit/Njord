@@ -135,8 +135,12 @@
       "njord.platform": {
         "type": "Project",
         "dependencies": {
-          "Njord.Domain": "[1.0.0, )"
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Security": "[1.0.0, )"
         }
+      },
+      "njord.security": {
+        "type": "Project"
       }
     }
   }

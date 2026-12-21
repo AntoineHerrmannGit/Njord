@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Connector, loaded at runtime: historical market data of Massive, formerly Polygon.io, through its REST API
+       (architecture §7.1, §12). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Connector.Massive</RootNamespace>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Njord.Connector.Massive.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
+  </ItemGroup>
+
+</Project>

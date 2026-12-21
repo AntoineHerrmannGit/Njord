@@ -13,6 +13,7 @@
     <ProjectReference Include="..\..\src\Infrastructure\Njord.Storage\Njord.Storage.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Engine\Njord.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" />
   </ItemGroup>
 
   <ItemGroup>
