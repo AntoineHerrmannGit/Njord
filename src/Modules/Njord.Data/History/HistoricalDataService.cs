@@ -58,7 +58,7 @@ public sealed class HistoricalDataService
         where TEvent : struct, IMarketDataEvent
     {
         var days = DayRange.Covering(from, until);
-        var failure = await DownloadMissingDaysAsync<TEvent>(series, days, cancellationToken).ConfigureAwait(false);
+        var failure = await DownloadMissingDaysAsync<TEvent>(series, days, null, cancellationToken).ConfigureAwait(false);
         if (failure is not null)
         {
             return new HistoryResult<TEvent>(failure);
@@ -154,9 +154,28 @@ public sealed class HistoricalDataService
 
     #region Downloading missing days
 
+    /// <summary>
+    /// Makes the days of <paramref name="days"/> that have started readable from the store for
+    /// <paramref name="series"/>, downloading the missing and incomplete ones, and tells
+    /// <paramref name="onDayReady"/> of each day as soon as it can be read: first the days already stored complete,
+    /// then each day downloaded, in order. Other processes then read the days from the store themselves.
+    /// </summary>
+    /// <returns>Null when every day that has started is ready; otherwise why the others are not.</returns>
+    public Task<HistoryFailure?> LoadAsync<TEvent>(
+        SeriesKey series,
+        DayRange days,
+        Func<ReadyDay, CancellationToken, Task> onDayReady,
+        CancellationToken cancellationToken)
+        where TEvent : struct, IMarketDataEvent
+    {
+        ArgumentNullException.ThrowIfNull(onDayReady);
+        return DownloadMissingDaysAsync<TEvent>(series, days, onDayReady, cancellationToken);
+    }
+
     private async Task<HistoryFailure?> DownloadMissingDaysAsync<TEvent>(
         SeriesKey series,
         DayRange days,
+        Func<ReadyDay, CancellationToken, Task>? onDayReady,
         CancellationToken cancellationToken)
         where TEvent : struct, IMarketDataEvent
     {
@@ -166,7 +185,17 @@ public sealed class HistoricalDataService
         {
             var now = _clock.Now;
             var coverage = await _store.GetCoverageAsync(series, cancellationToken).ConfigureAwait(false);
-            var missingDays = days.Days.Where(day => DayRange.StartOf(day) < now && !IsStoredComplete(coverage, day));
+            var startedDays = days.Days.Where(day => DayRange.StartOf(day) < now).ToList();
+            if (onDayReady is not null)
+            {
+                foreach (var day in startedDays.Where(day => IsStoredComplete(coverage, day)))
+                {
+                    var stored = coverage.Latest(day)!;
+                    await onDayReady(new ReadyDay(day, stored.EventCount, true, false), cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            var missingDays = startedDays.Where(day => !IsStoredComplete(coverage, day));
             var missingRuns = DayRange.RunsOf(missingDays);
             if (missingRuns.Count == 0)
             {
@@ -193,6 +222,11 @@ public sealed class HistoricalDataService
                     var isComplete = IsSettled(fetched.Day, provider, now);
                     var day = new HistoryDay<TEvent>(series, fetched.Day, response.Provenance!, isComplete, fetched.Events);
                     await _store.WriteDayAsync(day, cancellationToken).ConfigureAwait(false);
+                    if (onDayReady is not null)
+                    {
+                        var ready = new ReadyDay(fetched.Day, fetched.Events.Length, isComplete, true);
+                        await onDayReady(ready, cancellationToken).ConfigureAwait(false);
+                    }
                 }
             }
 

@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Njord.Bus.Sockets;
+using Njord.Contracts.History;
+using Njord.Domain.MarketData;
 
 namespace Njord.Host;
 
@@ -29,4 +31,16 @@ internal static partial class HostLog
 
     [LoggerMessage(EventId = 3008, Level = LogLevel.Error, Message = "Extension left out, it could not be created: {Extension}")]
     public static partial void ExtensionFailed(ILogger logger, string extension);
+
+    [LoggerMessage(EventId = 3009, Level = LogLevel.Information, Message = "History load {LoadId} started: {Series} from {FirstDay} to {LastDay}.")]
+    public static partial void HistoryLoadStarted(ILogger logger, Guid loadId, SeriesKey series, DateOnly firstDay, DateOnly lastDay);
+
+    [LoggerMessage(EventId = 3010, Level = LogLevel.Information, Message = "History load {LoadId} finished: {Outcome}. {Reason}")]
+    public static partial void HistoryLoadFinished(ILogger logger, Guid loadId, HistoryLoadOutcome outcome, string? reason);
+
+    [LoggerMessage(EventId = 3011, Level = LogLevel.Error, Message = "History load {LoadId} failed.")]
+    public static partial void HistoryLoadFailed(ILogger logger, Guid loadId, Exception exception);
+
+    [LoggerMessage(EventId = 3012, Level = LogLevel.Warning, Message = "History load {LoadId} rejected: {Reason}")]
+    public static partial void HistoryLoadRejected(ILogger logger, Guid loadId, string reason);
 }

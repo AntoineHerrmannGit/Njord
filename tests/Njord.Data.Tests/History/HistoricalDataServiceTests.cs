@@ -163,6 +163,60 @@ public sealed class HistoricalDataServiceTests
 
     #endregion
 
+    #region Loading day by day
+
+    [Fact]
+    public async Task Load_tells_each_day_as_soon_as_it_can_be_read()
+    {
+        var tuesday = Monday.AddDays(1);
+        _provider.Publish(Monday, Trades(Monday, 2));
+        _provider.Publish(tuesday, Trades(tuesday, 3));
+        await GetTradesAsync(Monday, Monday);
+        Advance(TimeSpanNs.FromSeconds(60));
+        var ready = new List<ReadyDay>();
+
+        var failure = await LoadTradesAsync(Monday, Monday.AddDays(2), ready);
+
+        Assert.Null(failure);
+        Assert.Equal(
+            [
+                new ReadyDay(Monday, 2, true, false),
+                new ReadyDay(tuesday, 3, true, true),
+                new ReadyDay(Monday.AddDays(2), 0, true, true),
+            ],
+            ready);
+        Assert.Equal([new DayRange(Monday, Monday), new DayRange(tuesday, Monday.AddDays(2))], _provider.Calls);
+    }
+
+    [Fact]
+    public async Task Load_leaves_out_the_days_not_started_and_tells_those_not_settled_as_incomplete()
+    {
+        var friday = Monday.AddDays(4);
+        var ready = new List<ReadyDay>();
+
+        var failure = await LoadTradesAsync(friday, friday.AddDays(2), ready);
+
+        Assert.Null(failure);
+        Assert.Equal([new ReadyDay(friday, 0, false, true)], ready);
+    }
+
+    [Fact]
+    public async Task Load_that_fails_tells_only_the_days_ready_before()
+    {
+        _provider.Publish(Monday, Trades(Monday, 2));
+        await GetTradesAsync(Monday, Monday);
+        _provider.FailWith = new ProviderFailure(ProviderFailureReason.RateLimited, "Too many calls.");
+        var ready = new List<ReadyDay>();
+
+        var failure = await LoadTradesAsync(Monday, Monday.AddDays(1), ready);
+
+        Assert.Equal(HistoryFailureReason.ProviderFailed, failure!.Reason);
+        Assert.Equal(new DayRange(Monday.AddDays(1), Monday.AddDays(1)), failure.Days);
+        Assert.Equal([new ReadyDay(Monday, 2, true, false)], ready);
+    }
+
+    #endregion
+
     #region Reading as of the past and corrections
 
     [Fact]
@@ -250,6 +304,17 @@ public sealed class HistoricalDataServiceTests
     }
 
     #endregion
+
+    private Task<HistoryFailure?> LoadTradesAsync(DateOnly first, DateOnly last, List<ReadyDay> ready)
+        => _service.LoadAsync<Trade>(
+            AppleTrades,
+            new DayRange(first, last),
+            (day, _) =>
+            {
+                ready.Add(day);
+                return Task.CompletedTask;
+            },
+            TestContext.Current.CancellationToken);
 
     private Task<HistoryResult<Trade>> GetTradesAsync(DateOnly first, DateOnly last)
         => _service.GetAsync<Trade>(

@@ -12,11 +12,13 @@ public sealed class LocalDiskBackend : IStorageBackend
 
     private readonly string _root;
 
-    /// <summary>Creates a backend over <paramref name="root"/>, created if missing.</summary>
+    /// <summary>
+    /// Creates a backend over <paramref name="root"/>. A missing root is read as empty, and created by the first file
+    /// written: building the backend never touches the disk.
+    /// </summary>
     public LocalDiskBackend(string root)
     {
         _root = Path.GetFullPath(root);
-        Directory.CreateDirectory(_root);
     }
 
     /// <inheritdoc />

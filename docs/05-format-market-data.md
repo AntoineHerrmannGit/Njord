@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 1 (21/12/2026) : schéma Parquet des transactions, cotations et barres, métadonnées, règles d'évolution ; bibliothèque et réglages choisis sur mesure (§6) ; arborescence et nommage des fichiers (§7). |
+| **Statut** | Version 1 (21/12/2026) : schéma Parquet des transactions, cotations et barres, métadonnées, règles d'évolution ; bibliothèque et réglages choisis sur mesure (§6) ; arborescence et nommage des fichiers, déplacement du dossier (§7). |
 | **Entrées** | [02-architecture.md](02-architecture.md) §7.1 et `ADR-006` |
 | **Lecteurs** | Développeurs du store de market data, et toute personne qui lit l'historique hors de Njord (Python, R, DuckDB…) |
 
@@ -186,4 +186,8 @@ Un jour a autant de fichiers que de versions complètes : une correction ajoute 
 - **Un fichier n'est jamais réécrit.** Une nouvelle version est un nouveau nom.
 - **Arrêt entre l'apparition d'une version incomplète et l'effacement de la précédente** : seule la plus récente des versions incomplètes compte, les autres sont ignorées.
 - **Lecture pendant un remplacement** : les fichiers sont ouverts de façon à pouvoir être effacés pendant la lecture (Windows comme Linux). Un lecteur qui ne trouve plus la version listée relit le dossier.
-- **Un seul écrivain** : le Host. Les autres processus lisent.
+- **Un seul écrivain** : le Host. Les autres processus lisent ; ils demandent au Host, par le bus, les jours qui manquent ([04-protocole-bus.md](04-protocole-bus.md) §11).
+
+### 7.4 Déplacer le dossier de données
+
+`Njord.Host migrate-history --to <dossier>` copie, par le port `IMarketDataStore`, toutes les séries du dossier configuré (`Njord:Data:Folder`) vers un autre, avec chaque version et sa provenance : les noms de fichiers, donc les dates « connue depuis », sont les mêmes à l'arrivée. Les séries sont trouvées en parcourant `marketdata/<type>/<source>/<instrument>/` ; un dossier dont le nom ne désigne pas une série est ignoré. L'origine n'est que lue. Une version déjà présente dans la cible est sautée : relancer la commande complète une copie interrompue ou rattrape ce que le Host a écrit entre-temps. Une version plus ancienne que la dernière de la cible, ou incomplète alors que la cible a ce jour complet, est laissée de côté et signalée (code de sortie 1).

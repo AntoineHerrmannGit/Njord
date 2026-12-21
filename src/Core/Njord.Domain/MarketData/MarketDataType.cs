@@ -5,6 +5,8 @@ namespace Njord.Domain.MarketData;
 /// </summary>
 public readonly record struct MarketDataType
 {
+    private const string BarsPrefix = "bars-";
+
     private MarketDataType(MarketDataKind kind, BarPeriod? barPeriod)
     {
         Kind = kind;
@@ -29,6 +31,39 @@ public readonly record struct MarketDataType
     public static MarketDataType Bars(BarPeriod period)
         => new(MarketDataKind.Bars, period);
 
+    /// <summary>
+    /// Reads a short name as <see cref="ToString"/> writes it, e.g. <c>bars-1m</c>; false when <paramref name="text"/>
+    /// names no type.
+    /// </summary>
+    public static bool TryParse(string? text, out MarketDataType type)
+    {
+        type = default;
+        if (text == "trades")
+        {
+            type = Trades;
+            return true;
+        }
+
+        if (text == "quotes")
+        {
+            type = Quotes;
+            return true;
+        }
+
+        if (text is null || !text.StartsWith(BarsPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!MarketData.BarPeriod.TryParse(text[BarsPrefix.Length..], out var period))
+        {
+            return false;
+        }
+
+        type = Bars(period);
+        return true;
+    }
+
     /// <summary>Short name used in the names of series and files: <c>trades</c>, <c>quotes</c>, <c>bars-1m</c>…</summary>
     public override string ToString()
     {
@@ -42,6 +77,6 @@ public readonly record struct MarketDataType
             return "quotes";
         }
 
-        return $"bars-{BarPeriod}";
+        return $"{BarsPrefix}{BarPeriod}";
     }
 }

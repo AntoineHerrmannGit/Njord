@@ -1,5 +1,6 @@
 using System.Globalization;
 using Njord.Data.History;
+using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
 using Njord.Storage.Backends;
@@ -28,6 +29,68 @@ public sealed class ParquetMarketDataStore : IMarketDataStore
     }
 
     #region Catalogue
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// A series is a folder <c>&lt;type&gt;/&lt;source&gt;/&lt;instrument&gt;</c> holding at least one day file;
+    /// folders that name no series, e.g. made by hand, are ignored.
+    /// </remarks>
+    public Task<IReadOnlyList<SeriesKey>> ListSeriesAsync(CancellationToken cancellationToken)
+    {
+        var found = new List<SeriesKey>();
+        foreach (var typeName in _backend.ListFolders(RootFolder))
+        {
+            if (!MarketDataType.TryParse(typeName, out var type))
+            {
+                continue;
+            }
+
+            foreach (var sourceName in _backend.ListFolders($"{RootFolder}/{typeName}"))
+            {
+                if (!DataSource.IsValidName(sourceName))
+                {
+                    continue;
+                }
+
+                foreach (var instrumentName in _backend.ListFolders($"{RootFolder}/{typeName}/{sourceName}"))
+                {
+                    var series = TryReadSeries(type, sourceName, instrumentName);
+                    if (series is not null && HasDayFiles(series.Value))
+                    {
+                        found.Add(series.Value);
+                    }
+                }
+            }
+        }
+
+        return Task.FromResult<IReadOnlyList<SeriesKey>>(found);
+    }
+
+    private static SeriesKey? TryReadSeries(MarketDataType type, string sourceName, string instrumentName)
+    {
+        var isNumber = int.TryParse(instrumentName, NumberStyles.None, CultureInfo.InvariantCulture, out var instrumentValue);
+        var instrument = new InstrumentId(instrumentValue);
+        if (!isNumber || !instrument.IsAssigned || instrumentValue.ToString(CultureInfo.InvariantCulture) != instrumentName)
+        {
+            return null;
+        }
+
+        return new SeriesKey(instrument, type, new DataSource(sourceName));
+    }
+
+    private bool HasDayFiles(SeriesKey series)
+    {
+        var seriesFolder = SeriesFolder(series);
+        foreach (var year in _backend.ListFolders(seriesFolder))
+        {
+            if (ListDayFiles($"{seriesFolder}/{year}").Count > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <inheritdoc />
     public Task<SeriesCoverage> GetCoverageAsync(SeriesKey series, CancellationToken cancellationToken)

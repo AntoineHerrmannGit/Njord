@@ -127,4 +127,19 @@ public sealed class ParquetMarketDataStoreTests : IDisposable
 
     private static HistoryDay<Trade> Day(Trade[] trades, Timestamp retrievedAt, bool isComplete)
         => new(AppleTrades, Monday, RetrievedAt(retrievedAt), isComplete, trades);
+
+    [Fact]
+    public async Task Folders_that_name_no_series_are_not_listed()
+    {
+        await _store.WriteDayAsync(Day(Trades(Monday, 1), _evening, isComplete: true), TestContext.Current.CancellationToken);
+        Directory.CreateDirectory(Path.Combine(_folder.Path, "marketdata", "notes", "POLYGON", "1842", "2026"));
+        Directory.CreateDirectory(Path.Combine(_folder.Path, "marketdata", "trades", "polygon", "1842", "2026"));
+        Directory.CreateDirectory(Path.Combine(_folder.Path, "marketdata", "trades", "POLYGON", "apple", "2026"));
+        Directory.CreateDirectory(Path.Combine(_folder.Path, "marketdata", "trades", "POLYGON", "0042", "2026"));
+        Directory.CreateDirectory(Path.Combine(_folder.Path, "marketdata", "trades", "POLYGON", "7", "2026"));
+
+        var listed = await _store.ListSeriesAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([AppleTrades], listed);
+    }
 }

@@ -153,6 +153,24 @@ public abstract class MarketDataStoreContract
         Assert.Equal(quote, Assert.Single(readQuote!.Events.ToArray()));
     }
 
+    [Fact]
+    public async Task Every_series_stored_is_listed()
+    {
+        var store = CreateStore();
+        var minuteBars = new SeriesKey(new InstrumentId(7), MarketDataType.Bars(BarPeriod.OneMinute), Polygon);
+        var price = Price.FromDecimal(250m);
+        var bar = new Bar(minuteBars.Instrument, BarPeriod.OneMinute, At(Monday, 14, 30), price, price, price, price, Quantity.FromDecimal(10m));
+        Assert.Empty(await store.ListSeriesAsync(TestContext.Current.CancellationToken));
+
+        await store.WriteDayAsync(CompleteDay(Trades(Monday, 1), _firstRetrieval), TestContext.Current.CancellationToken);
+        await store.WriteDayAsync(new HistoryDay<Bar>(minuteBars, Monday, RetrievedAt(_firstRetrieval), true, new[] { bar }), TestContext.Current.CancellationToken);
+
+        var listed = await store.ListSeriesAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, listed.Count);
+        Assert.Contains(AppleTrades, listed);
+        Assert.Contains(minuteBars, listed);
+    }
+
     /// <summary>A new, empty store of the implementation under test.</summary>
     protected abstract IMarketDataStore CreateStore();
 

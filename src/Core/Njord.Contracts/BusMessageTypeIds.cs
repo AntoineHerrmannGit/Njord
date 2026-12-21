@@ -12,4 +12,13 @@ public static class BusMessageTypeIds
 
     /// <summary><see cref="MarketData.BookSnapshot"/>.</summary>
     public const ushort BookSnapshot = 101;
+
+    /// <summary><see cref="History.LoadHistory"/>.</summary>
+    public const ushort LoadHistory = 110;
+
+    /// <summary><see cref="History.HistoryDayReady"/>.</summary>
+    public const ushort HistoryDayReady = 111;
+
+    /// <summary><see cref="History.HistoryLoadFinished"/>.</summary>
+    public const ushort HistoryLoadFinished = 112;
 }
