@@ -58,18 +58,27 @@ public sealed class HistoryCompositionTests : IDisposable
         var series = new SeriesKey(new Domain.Instruments.InstrumentId(1), MarketDataType.Trades, new DataSource("MASSIVE"));
         var result = await history.GetAsync<Trade>(series, DayRange.StartOf(new DateOnly(2026, 12, 14)), DayRange.StartOf(new DateOnly(2026, 12, 15)), TestContext.Current.CancellationToken);
 
-        // Then it says no provider serves it, and the store lives in the configured folder
+        // Then it says no provider serves it
         Assert.Equal(HistoryFailureReason.NoProvider, result.Failure!.Reason);
-        Assert.True(Directory.Exists(dataFolder));
+
+        // And a day written to the store lands in the configured folder
+        var store = host.Services.GetRequiredService<IMarketDataStore>();
+        var provenance = new DataProvenance(series.Source, "test", DayRange.StartOf(new DateOnly(2026, 12, 15)), "1.0.0");
+        var day = new HistoryDay<Trade>(series, new DateOnly(2026, 12, 14), provenance, isComplete: true, ReadOnlyMemory<Trade>.Empty);
+        await store.WriteDayAsync(day, TestContext.Current.CancellationToken);
+        Assert.NotEmpty(Directory.EnumerateFiles(dataFolder, "*", SearchOption.AllDirectories));
     }
 
     [Fact]
     public void Nothing_is_created_on_disk_before_the_history_is_needed()
     {
         // Given a Host configured with a data folder that does not exist
-        using var host = BuildHost();
+        using var host = BuildHost(("Njord:PluginsFolder", Path.Combine(_folder, "no-plugins")));
 
-        // Then building the Host leaves it alone
+        // When the history service is built, as the Host does on start
+        Assert.NotNull(host.Services.GetRequiredService<HistoricalDataService>());
+
+        // Then the data folder is still left alone
         Assert.False(Directory.Exists(Path.Combine(_folder, "data")));
     }
 

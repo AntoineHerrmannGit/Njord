@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Njord.Bus;
@@ -24,7 +23,7 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
     private readonly IBusConnector _connector;
     private readonly IClock _clock;
     private readonly TimeProvider _timeProvider;
-    private readonly IServiceProvider _services;
+    private readonly HistoricalDataService _history;
     private readonly ILogger<BusClient> _busLogger;
     private readonly ILogger<HistoryLoadService> _logger;
     private readonly CancellationTokenSource _stopping = new();
@@ -36,14 +35,14 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
         IBusConnector connector,
         IClock clock,
         TimeProvider timeProvider,
-        IServiceProvider services,
+        HistoricalDataService history,
         ILogger<BusClient> busLogger,
         ILogger<HistoryLoadService> logger)
     {
         _connector = connector;
         _clock = clock;
         _timeProvider = timeProvider;
-        _services = services;
+        _history = history;
         _busLogger = busLogger;
         _logger = logger;
     }
@@ -175,9 +174,7 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
         where TEvent : struct, IMarketDataEvent
     {
         var topic = new BusTopic(HistoryTopics.DayReady(load.LoadId));
-        // Resolved on the first load, so the data folder is only created when used.
-        var history = _services.GetRequiredService<HistoricalDataService>();
-        return history.LoadAsync<TEvent>(
+        return _history.LoadAsync<TEvent>(
             load.Series,
             load.Days,
             async (day, cancellationToken) =>

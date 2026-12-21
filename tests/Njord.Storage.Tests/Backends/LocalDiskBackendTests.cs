@@ -37,6 +37,21 @@ public sealed class LocalDiskBackendTests : IDisposable
     }
 
     [Fact]
+    public void Missing_root_is_created_by_the_first_file_written_only()
+    {
+        var root = Path.Combine(_folder.Path, "data");
+        var backend = new LocalDiskBackend(root);
+
+        Assert.False(Directory.Exists(root));
+        Assert.Empty(backend.ListFolders(""));
+        Assert.False(Directory.Exists(root));
+
+        backend.CreateAtomically("file.bin", stream => stream.WriteByte(1));
+
+        Assert.Equal(["file.bin"], backend.ListFiles(""));
+    }
+
+    [Fact]
     public void Missing_folder_lists_nothing()
     {
         Assert.Empty(_backend.ListFiles("nowhere"));
