@@ -1,4 +1,5 @@
 using System.Reflection;
+using Njord.Plugins.Abstractions;
 
 namespace Njord.Plugins;
 
@@ -72,16 +73,21 @@ public static class PluginLoader
 
         var context = new PluginLoadContext(manifest.Id, assemblyPath);
         var assembly = context.LoadFromAssemblyPath(assemblyPath);
-        var extensions = manifest.Extensions.Select(name => FindExtension(assembly, name, manifest)).ToList();
-        return new LoadedPlugin(manifest, pluginFolder, extensions);
+        return new LoadedPlugin(manifest, pluginFolder, FindRegistration(assembly, manifest));
     }
 
-    private static Type FindExtension(Assembly assembly, string typeName, PluginManifest manifest)
+    private static Type FindRegistration(Assembly assembly, PluginManifest manifest)
     {
-        var type = assembly.GetType(typeName, throwOnError: false);
-        if (type is null || !type.IsPublic || type.IsAbstract || type.IsInterface)
+        var type = assembly.GetType(manifest.Registration, throwOnError: false);
+        if (type is null || !type.IsPublic || type.IsAbstract || type.IsInterface || type.GetConstructor(Type.EmptyTypes) is null)
         {
-            throw new InvalidDataException($"The plugin '{manifest.Id}' has no public concrete type {typeName}.");
+            throw new InvalidDataException(
+                $"The plugin '{manifest.Id}' has no public concrete type {manifest.Registration} with a constructor without parameter.");
+        }
+
+        if (!typeof(IPluginRegistration).IsAssignableFrom(type))
+        {
+            throw new InvalidDataException($"The registration {manifest.Registration} of the plugin '{manifest.Id}' is no {nameof(IPluginRegistration)}.");
         }
 
         return type;

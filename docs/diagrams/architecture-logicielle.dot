@@ -61,6 +61,7 @@ digraph NjordArchitecture {
     serialization [label="Njord.Serialization"];
     contracts [label="Njord.Contracts"];
     pabs      [label="Njord.Plugins.Abstractions"];
+    composition [label="Njord.Composition"];
   }
 
   subgraph cluster_build {
@@ -144,6 +145,7 @@ digraph NjordArchitecture {
   contracts -> generators [style=dashed, color="#9E9E9E", penwidth=1, label=" analyseur", fontname="Segoe UI", fontsize=9, fontcolor="#757575"];
   pabs      -> domain;
   execution -> domain [ltail=cluster_business, label=" tous les modules", fontname="Segoe UI", fontsize=9, fontcolor="#FF8F00"];
+  execution -> composition [ltail=cluster_business, color="#FFB74D", penwidth=1.1, label=" factory par clé", fontname="Segoe UI", fontsize=9, fontcolor="#FF8F00"];
 
   // ================================================================== Hosts : composition (gris)
   edge [color="#90A4AE", penwidth=1];

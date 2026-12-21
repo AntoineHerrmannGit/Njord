@@ -21,6 +21,12 @@ Pre-trade trading desk desktop application in C# (.NET 10, Avalonia, Windows + L
 - Errors: exceptions for bugs, explicit result types for expected business failures.
 - Async for I/O and UI only; propagate `CancellationToken`; never `.Result` / `.Wait()`.
 - Interfaces at boundaries (ports, I/O, clock, extensions) or for test substitution; constructor injection only; no service locator.
+- **Composition**: each project registers its services, and binds its own configuration section, in its
+  `<Project>ServiceCollectionExtensions` class; hosts only call them from their `*Composition` class; plugins register
+  through `IPluginRegistration`. Only those classes touch the container (`IServiceProvider` is never injected). Several
+  services of one port implement `IKeyedService<TKey>` and are reached through an injected
+  `IServiceFactory<TKey, TService>`, never an `IEnumerable<T>`. Constructors have no side effect (disk, network,
+  thread). The container is validated on build.
 - **Human readability first**: between equivalent forms, write the most explicit one, even if longer; no clever syntax
   (nested patterns, `{ }` for non-null) where a plain form says the same. A readability cost on the hot path needs a
   benchmark and a comment.
@@ -42,7 +48,8 @@ dotnet format Njord.slnx --verify-no-changes
 - SDK pinned in `global.json` (11.0.101, targeting `net10.0`); tests run on Microsoft Testing Platform (xUnit v3).
 - Package versions live in `Directory.Packages.props`; restore uses lock files (`packages.lock.json`, committed).
 - `tests/Njord.Architecture.Tests` enforces layers (project references, folder = layer) and source rules (one type
-  per file, no nested type, business regions, no system clock in business code, no blocking wait, no service locator).
+  per file, no nested type, business regions, no system clock in business code, no blocking wait, no container outside
+  the composition classes) and the packages allowed per layer.
   A new project folder must be mapped in `LayerClassifier`.
 
 ## Workflow

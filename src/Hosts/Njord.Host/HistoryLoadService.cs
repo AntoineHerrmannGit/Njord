@@ -3,12 +3,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Njord.Bus;
 using Njord.Bus.Protocol;
-using Njord.Bus.Routing;
 using Njord.Bus.Topics;
 using Njord.Contracts.History;
 using Njord.Data.History;
 using Njord.Domain.MarketData;
-using Njord.Domain.Time;
 
 namespace Njord.Host;
 
@@ -20,11 +18,8 @@ namespace Njord.Host;
 /// </summary>
 internal sealed class HistoryLoadService : IHostedService, IDisposable
 {
-    private readonly IBusConnector _connector;
-    private readonly IClock _clock;
-    private readonly TimeProvider _timeProvider;
+    private readonly IBusClientFactory _busClients;
     private readonly HistoricalDataService _history;
-    private readonly ILogger<BusClient> _busLogger;
     private readonly ILogger<HistoryLoadService> _logger;
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<Guid, Task> _runningLoads = new();
@@ -32,18 +27,12 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
     private IAsyncDisposable? _handler;
 
     public HistoryLoadService(
-        IBusConnector connector,
-        IClock clock,
-        TimeProvider timeProvider,
+        IBusClientFactory busClients,
         HistoricalDataService history,
-        ILogger<BusClient> busLogger,
         ILogger<HistoryLoadService> logger)
     {
-        _connector = connector;
-        _clock = clock;
-        _timeProvider = timeProvider;
+        _busClients = busClients;
         _history = history;
-        _busLogger = busLogger;
         _logger = logger;
     }
 
@@ -51,7 +40,7 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        _bus = await BusClient.ConnectAsync(_connector, _clock, _timeProvider, _busLogger, cancellationToken).ConfigureAwait(false);
+        _bus = await _busClients.ConnectAsync(cancellationToken).ConfigureAwait(false);
         _handler = _bus.Handle<LoadHistory>(new TopicPattern(HistoryTopics.Load), HandleAsync);
     }
 

@@ -17,6 +17,8 @@
 
   <ItemGroup>
     <PackageReference Include="ParquetSharp" />
+    <!-- Registration of its services, bound to its configuration section (docs/03-bonnes-pratiques.md §5.1). -->
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
   </ItemGroup>
 
 </Project>

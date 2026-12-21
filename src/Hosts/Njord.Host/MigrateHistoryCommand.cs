@@ -1,8 +1,4 @@
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 using Njord.Data.History;
-using Njord.Storage.Backends;
-using Njord.Storage.MarketData;
 
 namespace Njord.Host;
 
@@ -42,7 +38,7 @@ internal static class MigrateHistoryCommand
         var targetFolder = Path.GetFullPath(args[targetIndex + 1]);
         var hostArgs = args.Where((_, index) => index != 0 && index != targetIndex && index != targetIndex + 1).ToArray();
         using var host = HostComposition.CreateBuilder(hostArgs).Build();
-        var sourceFolder = Path.GetFullPath(host.Services.GetRequiredService<IOptions<DataOptions>>().Value.FolderOrDefault());
+        var (sourceFolder, source) = HostComposition.DataOf(host);
         if (string.Equals(sourceFolder.TrimEnd(Path.DirectorySeparatorChar), targetFolder.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
         {
             await output.WriteLineAsync($"The target '{targetFolder}' is the data folder itself.").ConfigureAwait(false);
@@ -56,8 +52,7 @@ internal static class MigrateHistoryCommand
         }
 
         await output.WriteLineAsync($"Copying the history of '{sourceFolder}' to '{targetFolder}'.").ConfigureAwait(false);
-        var source = host.Services.GetRequiredService<IMarketDataStore>();
-        var target = new ParquetMarketDataStore(new LocalDiskBackend(targetFolder));
+        var target = HostComposition.CreateStore(targetFolder);
         var copied = await new HistoryMigration(source, target)
             .CopyAllAsync(series => output.WriteLine(Describe(series)), cancellationToken)
             .ConfigureAwait(false);

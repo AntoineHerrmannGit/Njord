@@ -62,7 +62,7 @@ public sealed class HostStartupTests : IAsyncDisposable
     private IHost LaunchHost()
     {
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:SocketPath", _socketPath)]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath)]);
         var host = builder.Build();
         _hosts.Add(host);
         return host;

@@ -1,13 +1,15 @@
 using System.Runtime.Loader;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Njord.Composition;
 using Njord.Data.History;
+using Njord.Data.Sources;
 using Njord.Domain.MarketData;
+using Njord.Plugins;
 
 namespace Njord.Host.Tests;
 
-public sealed class HistoryCompositionTests : IDisposable
+public sealed class HostCompositionTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("njord-host-history-").FullName;
 
@@ -20,15 +22,13 @@ public sealed class HistoryCompositionTests : IDisposable
         // Given a Host whose configuration lifts the call limit of Massive
         using var host = BuildHost(("Njord:Plugins:massive:CallsPerMinute", "unlimited"));
 
-        // When its plugins are loaded
-        var plugins = host.Services.GetRequiredService<HostPlugins>();
+        // When the history looks for the provider of Massive
+        var providers = host.Services.GetRequiredService<IServiceFactory<DataSource, IHistoricalDataProvider>>();
 
-        // Then Massive serves the history, created in the context of its plugin
-        var provider = Assert.Single(plugins.HistoricalDataProviders);
-        Assert.Equal(new DataSource("MASSIVE"), provider.Source);
+        // Then Massive serves it, created in the context of its plugin
+        Assert.True(providers.TryGet(new DataSource("MASSIVE"), out var provider));
         Assert.Equal("plugin:massive", AssemblyLoadContext.GetLoadContext(provider.GetType().Assembly)!.Name);
-        Assert.Empty(plugins.Report.Failures);
-        Assert.Empty(plugins.Failed);
+        Assert.Empty(host.Services.GetRequiredService<PluginLoadReport>().Failures);
         Assert.NotNull(host.Services.GetRequiredService<HistoricalDataService>());
     }
 
@@ -38,12 +38,13 @@ public sealed class HistoryCompositionTests : IDisposable
         // Given a Host whose configuration gives Massive a plain http address
         using var host = BuildHost(("Njord:Plugins:massive:BaseAddress", "http://api.massive.com"));
 
-        // When its plugins are loaded
-        var plugins = host.Services.GetRequiredService<HostPlugins>();
+        // When the history looks for its providers
+        var providers = host.Services.GetRequiredService<IServiceFactory<DataSource, IHistoricalDataProvider>>();
 
         // Then the connector is left out, saying why
-        Assert.Empty(plugins.HistoricalDataProviders);
-        Assert.Contains("https", Assert.Single(plugins.Failed), StringComparison.Ordinal);
+        Assert.Empty(providers.Keys);
+        var report = host.Services.GetRequiredService<PluginLoadReport>();
+        Assert.Contains("https", Assert.Single(report.Failures).Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -82,16 +83,44 @@ public sealed class HistoryCompositionTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_folder, "data")));
     }
 
-    private IHost BuildHost(params (string Key, string Value)[] settings)
+    [Fact]
+    public void Every_service_of_the_host_can_be_built()
     {
-        var builder = HostComposition.CreateBuilder([]);
+        // Given the Host as it ships
+        using var host = BuildHost();
+
+        // When its services that run are built, with all they depend on
+        var running = host.Services.GetServices<IHostedService>().Select(service => service.GetType().Name);
+
+        // Then each is there
+        Assert.Equal(["BusRouterService", "PluginReportService", "HistoryLoadService"], running);
+    }
+
+    [Fact]
+    public void Missing_service_stops_the_host_when_it_is_built()
+    {
+        // Given a Host with a service whose dependency nobody registers
+        var builder = HostComposition.CreateBuilder([], Settings());
+        builder.Services.AddSingleton<ServiceWithAMissingDependency>();
+
+        // When it is built
+        var exception = Assert.Throws<AggregateException>(() => builder.Build());
+
+        // Then it says which service cannot be built
+        Assert.Contains(nameof(ServiceWithAMissingDependency), exception.Message, StringComparison.Ordinal);
+    }
+
+    private IHost BuildHost(params (string Key, string Value)[] settings)
+        => HostComposition.CreateBuilder([], Settings(settings)).Build();
+
+    private List<KeyValuePair<string, string?>> Settings(params (string Key, string Value)[] settings)
+    {
         var values = new List<KeyValuePair<string, string?>>
         {
-            new($"{DataOptions.Section}:Folder", Path.Combine(_folder, "data")),
-            new($"{DataOptions.Section}:SecretsFile", Path.Combine(_folder, "secrets.json")),
+            new($"{HostComposition.DataSection}:Folder", Path.Combine(_folder, "data")),
+            new($"{HostComposition.DataSection}:SecretsFile", Path.Combine(_folder, "secrets.json")),
         };
         values.AddRange(settings.Select(setting => new KeyValuePair<string, string?>(setting.Key, setting.Value)));
-        builder.Configuration.AddInMemoryCollection(values);
-        return builder.Build();
+        return values;
     }
 }

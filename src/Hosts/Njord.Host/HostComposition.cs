@@ -1,52 +1,75 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Njord.Bus.Routing;
+using Njord.Bus;
 using Njord.Bus.Sockets;
-using Njord.Domain.Time;
-using Njord.Platform.Time;
+using Njord.Data;
+using Njord.Data.History;
+using Njord.Platform;
+using Njord.Plugins;
+using Njord.Storage;
+using Njord.Storage.Backends;
+using Njord.Storage.MarketData;
 
 namespace Njord.Host;
 
-/// <summary>Composes the Host process: configuration, clock, contracts, the router of the bus and the market data history.</summary>
+/// <summary>
+/// Composes the Host process from the extension classes of its projects: the time, the router of the bus, the market
+/// data history in the data folder (architecture §7.1), the secrets file and the plugins. Nothing is created on disk
+/// before it is needed. The container is checked when built: a missing service stops the Host at once.
+/// </summary>
 public static class HostComposition
 {
+    /// <summary>The name of the Host in the manifests of the plugins.</summary>
+    public const string Process = "Host";
+
+    /// <summary>Section of the bus router.</summary>
+    public const string BusSection = "Njord:Bus";
+
+    /// <summary>Section of the market data history: data folder, secrets file, code table.</summary>
+    public const string DataSection = "Njord:Data";
+
     /// <summary>The contracts of the installation: every process must declare exactly these to join the bus.</summary>
     public static BusCatalogSet Catalogs { get; } = new([Njord.Contracts.BusContractCatalog.Identity]);
 
     /// <summary>Creates the builder of the Host, configured from <paramref name="args"/>, appsettings.json and the environment.</summary>
     public static HostApplicationBuilder CreateBuilder(string[] args)
+        => CreateBuilder(args, []);
+
+    /// <summary>
+    /// Creates the builder of the Host, configured from <paramref name="args"/>, appsettings.json, the environment, then
+    /// <paramref name="settings"/>, which win. The settings are known before the plugins register their services.
+    /// </summary>
+    public static HostApplicationBuilder CreateBuilder(string[] args, IEnumerable<KeyValuePair<string, string?>> settings)
     {
         var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
-        builder.Services.Configure<BusOptions>(builder.Configuration.GetSection(BusOptions.Section));
-        builder.Services.AddSingleton<IClock, SystemClock>();
-        builder.Services.AddSingleton(TimeProvider.System);
-        builder.Services.AddSingleton(Catalogs);
-        builder.Services.AddSingleton(services =>
-        {
-            var options = services.GetRequiredService<IOptions<BusOptions>>().Value;
-            return new SocketBusRouter(
-                SocketPathOf(options),
-                services.GetRequiredService<BusCatalogSet>(),
-                options.ToSettings(),
-                services.GetRequiredService<IClock>(),
-                services.GetRequiredService<TimeProvider>(),
-                services.GetRequiredService<ILogger<SocketBusRouter>>());
-        });
-        builder.Services.AddSingleton<IBusConnector>(services => services.GetRequiredService<SocketBusRouter>().LocalConnector);
+        builder.Configuration.AddInMemoryCollection(settings);
+        builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
+        var data = builder.Configuration.GetSection(DataSection);
+        builder.Services
+            .AddSystemTime()
+            .AddSocketBusRouter(builder.Configuration.GetSection(BusSection), Catalogs)
+            .AddParquetMarketDataStore(data)
+            .AddFileSecrets(data)
+            .AddSharedHttpClient()
+            .AddMarketDataHistory(data)
+            .AddPlugins(builder.Configuration, Process);
         builder.Services.AddHostedService<BusRouterService>();
-        HistoryComposition.AddMarketDataHistory(builder);
+        builder.Services.AddHostedService<PluginReportService>();
+        builder.Services.AddHostedService<HistoryLoadService>();
         return builder;
     }
 
-    private static string SocketPathOf(BusOptions options)
+    /// <summary>The full path of the data folder of <paramref name="host"/>, and its store.</summary>
+    public static (string Folder, IMarketDataStore Store) DataOf(IHost host)
     {
-        if (string.IsNullOrWhiteSpace(options.SocketPath))
-        {
-            return BusSocketPath.Default;
-        }
-
-        return options.SocketPath;
+        ArgumentNullException.ThrowIfNull(host);
+        var folder = Path.GetFullPath(host.Services.GetRequiredService<IOptions<MarketDataStoreOptions>>().Value.FolderOrDefault());
+        return (folder, host.Services.GetRequiredService<IMarketDataStore>());
     }
+
+    /// <summary>A store of Parquet files in <paramref name="folder"/>, out of any Host, such as the target of a migration.</summary>
+    public static IMarketDataStore CreateStore(string folder)
+        => new ParquetMarketDataStore(new LocalDiskBackend(folder));
 }

@@ -1,7 +1,7 @@
 using System.Globalization;
+using Microsoft.Extensions.Configuration;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
-using Njord.Plugins.Abstractions;
 
 namespace Njord.Connector.Massive;
 
@@ -20,45 +20,46 @@ internal static class MassiveSettings
     private const long NanosecondsPerTick = 100;
 
     /// <exception cref="ArgumentException">A setting is malformed.</exception>
-    public static MassiveOptions Read(IPluginSettings settings)
+    public static MassiveOptions Read(IConfiguration settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        var pluginId = MassivePluginRegistration.PluginId;
         var options = MassiveOptions.FreePlan;
-        var source = settings.Find(Source);
+        var source = settings[Source];
         if (source is not null)
         {
             options = options with { Source = new DataSource(source) };
         }
 
-        var baseAddress = settings.Find(BaseAddress);
+        var baseAddress = settings[BaseAddress];
         if (baseAddress is not null)
         {
             if (!Uri.TryCreate(baseAddress, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps)
             {
-                throw new ArgumentException($"{BaseAddress} of the plugin '{settings.PluginId}' must be an https address, not '{baseAddress}'.", nameof(settings));
+                throw new ArgumentException($"{BaseAddress} of the plugin '{pluginId}' must be an https address, not '{baseAddress}'.", nameof(settings));
             }
 
             options = options with { BaseAddress = address };
         }
 
-        var apiKeySecret = settings.Find(ApiKeySecret);
+        var apiKeySecret = settings[ApiKeySecret];
         if (apiKeySecret is not null)
         {
             options = options with { ApiKeySecret = apiKeySecret };
         }
 
-        var callsPerMinute = settings.Find(CallsPerMinute);
+        var callsPerMinute = settings[CallsPerMinute];
         if (callsPerMinute is not null)
         {
-            options = options with { CallsPerMinute = ReadCallsPerMinute(callsPerMinute, settings.PluginId) };
+            options = options with { CallsPerMinute = ReadCallsPerMinute(callsPerMinute, pluginId) };
         }
 
-        var settlingDelay = settings.Find(SettlingDelay);
+        var settlingDelay = settings[SettlingDelay];
         if (settlingDelay is not null)
         {
             if (!TimeSpan.TryParse(settlingDelay, CultureInfo.InvariantCulture, out var delay) || delay < TimeSpan.Zero)
             {
-                throw new ArgumentException($"{SettlingDelay} of the plugin '{settings.PluginId}' must be a duration such as 06:00:00, not '{settlingDelay}'.", nameof(settings));
+                throw new ArgumentException($"{SettlingDelay} of the plugin '{pluginId}' must be a duration such as 06:00:00, not '{settlingDelay}'.", nameof(settings));
             }
 
             options = options with { SettlingDelay = new TimeSpanNs(delay.Ticks * NanosecondsPerTick) };

@@ -14,7 +14,13 @@
   <!-- Microsoft.Extensions (docs/02-architecture.md §14): hosting, DI, configuration, logging, never on the hot path. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.13" />
+    <!-- The configuration and the container themselves: hosts get them through Hosting, tests reference them. -->
+    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.13" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.13" />
+    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="10.0.13" />
   </ItemGroup>
   <!-- Test and benchmark packages (never shipped). -->
   <ItemGroup>

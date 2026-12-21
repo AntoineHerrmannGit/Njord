@@ -1,6 +1,6 @@
+using Microsoft.Extensions.Configuration;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
-using Njord.Plugins.Abstractions;
 
 namespace Njord.Connector.Massive.Tests;
 
@@ -41,6 +41,6 @@ public sealed class MassiveSettingsTests
         Assert.ThrowsAny<ArgumentException>(() => MassiveSettings.Read(Settings((key, value))));
     }
 
-    private static PluginSettings Settings(params (string Key, string Value)[] values)
-        => new("massive", values.Select(value => new KeyValuePair<string, string>(value.Key, value.Value)));
+    private static IConfiguration Settings(params (string Key, string Value)[] values)
+        => new ConfigurationBuilder().AddInMemoryCollection(values.Select(value => new KeyValuePair<string, string?>(value.Key, value.Value))).Build();
 }

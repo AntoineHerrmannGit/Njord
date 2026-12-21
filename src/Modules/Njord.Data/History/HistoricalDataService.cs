@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using Njord.Composition;
 using Njord.Data.Caching;
 using Njord.Data.Sources;
 using Njord.Domain.MarketData;
@@ -18,29 +19,20 @@ public sealed class HistoricalDataService
     private readonly IMarketDataStore _store;
     private readonly IMarketDataCache _cache;
     private readonly IClock _clock;
-    private readonly Dictionary<DataSource, IHistoricalDataProvider> _providersBySource;
+    private readonly IServiceFactory<DataSource, IHistoricalDataProvider> _providers;
     private readonly ConcurrentDictionary<SeriesKey, SemaphoreSlim> _downloadGates = new();
 
     /// <summary>Creates the service.</summary>
-    /// <exception cref="ArgumentException">Two providers serve the same source.</exception>
     public HistoricalDataService(
         IMarketDataStore store,
-        IEnumerable<IHistoricalDataProvider> providers,
+        IServiceFactory<DataSource, IHistoricalDataProvider> providers,
         IMarketDataCache cache,
         IClock clock)
     {
-        ArgumentNullException.ThrowIfNull(providers);
         _store = store;
+        _providers = providers;
         _cache = cache;
         _clock = clock;
-        _providersBySource = [];
-        foreach (var provider in providers)
-        {
-            if (!_providersBySource.TryAdd(provider.Source, provider))
-            {
-                throw new ArgumentException($"Two providers serve {provider.Source}.", nameof(providers));
-            }
-        }
     }
 
     #region Reading the history
@@ -202,7 +194,7 @@ public sealed class HistoricalDataService
                 return null;
             }
 
-            if (!_providersBySource.TryGetValue(series.Source, out var provider))
+            if (!_providers.TryGet(series.Source, out var provider))
             {
                 var missing = new DayRange(missingRuns[0].First, missingRuns[^1].Last);
                 return new HistoryFailure(HistoryFailureReason.NoProvider, missing, null);
@@ -285,7 +277,7 @@ public sealed class HistoricalDataService
                 return new RefreshResult(0, 0, null);
             }
 
-            if (!_providersBySource.TryGetValue(series.Source, out var provider))
+            if (!_providers.TryGet(series.Source, out var provider))
             {
                 var stored = new DayRange(completeRuns[0].First, completeRuns[^1].Last);
                 return new RefreshResult(0, 0, new HistoryFailure(HistoryFailureReason.NoProvider, stored, null));

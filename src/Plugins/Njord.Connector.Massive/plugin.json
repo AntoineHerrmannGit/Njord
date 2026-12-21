@@ -3,5 +3,5 @@
   "version": "0.1.0",
   "assembly": "Njord.Connector.Massive.dll",
   "processes": [ "Host" ],
-  "extensions": [ "Njord.Connector.Massive.MassiveHistoricalDataProvider" ]
+  "registration": "Njord.Connector.Massive.MassivePluginRegistration"
 }

@@ -100,12 +100,14 @@ public sealed class ProjectReferenceTests
     }
 
     [Fact]
-    public void Core_business_and_contract_projects_reference_no_package()
+    public void Core_business_and_contract_projects_reference_only_the_abstractions_they_register_with()
     {
         // Given / When
         var violations = SolutionProjectCatalog.All
-            .Where(project => LayerDependencyRules.ForbidsPackages(project.Layer) && project.PackageReferences.Count > 0)
-            .Select(project => $"{project.Name}: {string.Join(", ", project.PackageReferences)}")
+            .SelectMany(project => project.PackageReferences
+                .Select(package => LayerDependencyRules.FindPackageViolation(project, package))
+                .OfType<string>()
+                .Select(violation => $"{project.Name}: {violation}"))
             .ToList();
 
         // Then
@@ -159,6 +161,41 @@ public sealed class ProjectReferenceTests
         // When / Then
         Assert.NotNull(LayerDependencyRules.FindViolation(host, connector));
         Assert.NotNull(LayerDependencyRules.FindViolation(Project("Njord.Ui.Core", Layer.Presentation), host));
+    }
+
+    [Theory]
+    [InlineData("Njord.Data", Layer.Business, "Microsoft.Extensions.DependencyInjection.Abstractions")]
+    [InlineData("Njord.Data", Layer.Business, "Microsoft.Extensions.Options.ConfigurationExtensions")]
+    [InlineData("Njord.Composition", Layer.ApplicationContracts, "Microsoft.Extensions.DependencyInjection.Abstractions")]
+    [InlineData("Njord.Plugins.Abstractions", Layer.ApplicationContracts, "Microsoft.Extensions.Configuration.Abstractions")]
+    [InlineData("Njord.Storage", Layer.Technical, "ParquetSharp")]
+    public void Package_a_layer_registers_with_is_allowed(string name, Layer layer, string package)
+    {
+        // When / Then
+        Assert.Null(LayerDependencyRules.FindPackageViolation(Project(name, layer), package));
+    }
+
+    [Theory]
+    [InlineData("Njord.Domain", Layer.Core, "Microsoft.Extensions.DependencyInjection.Abstractions")]
+    [InlineData("Njord.Data", Layer.Business, "ParquetSharp")]
+    [InlineData("Njord.Data", Layer.Business, "Microsoft.Extensions.Hosting")]
+    [InlineData("Njord.Contracts", Layer.ApplicationContracts, "Microsoft.Extensions.DependencyInjection.Abstractions")]
+    [InlineData("Njord.Composition", Layer.ApplicationContracts, "Microsoft.Extensions.Configuration.Abstractions")]
+    public void Package_beyond_the_registration_abstractions_is_rejected(string name, Layer layer, string package)
+    {
+        // When / Then
+        Assert.NotNull(LayerDependencyRules.FindPackageViolation(Project(name, layer), package));
+    }
+
+    [Fact]
+    public void Business_module_may_reference_the_composition_contract_only()
+    {
+        // Given
+        var data = Project("Njord.Data", Layer.Business);
+
+        // When / Then
+        Assert.Null(LayerDependencyRules.FindViolation(data, Project("Njord.Composition", Layer.ApplicationContracts)));
+        Assert.NotNull(LayerDependencyRules.FindViolation(data, Project("Njord.Contracts", Layer.ApplicationContracts)));
     }
 
     private static SolutionProject Project(string name, Layer layer, bool isLoadedDynamically = false)
