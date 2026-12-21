@@ -13,11 +13,14 @@
     <ProjectReference Include="..\..\src\Infrastructure\Njord.Storage\Njord.Storage.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Engine\Njord.Engine.csproj" />
-    <ProjectReference Include="..\..\src\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" />
+    <!-- Referenced by its own tests, and also shipped in plugins/ for the Host composed by the tests. -->
+    <ProjectReference Include="..\..\src\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" ShipAsPlugin="true" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
+
+  <Import Project="..\..\build\ShipPlugins.targets" />
 
 </Project>

@@ -1,0 +1,27 @@
+<Project>
+
+  <!-- Ships the plugins of a process (architecture §12): each ProjectReference marked ShipAsPlugin="true" (with
+       ReferenceOutputAssembly="false": built first, never referenced) is copied after the build, with its deps.json,
+       its manifest and its private dependencies, to plugins/<project>/ in the output folder of the process. -->
+  <Target Name="ShipPlugins" AfterTargets="Build">
+    <ItemGroup>
+      <_ShippedPluginProject Include="@(ProjectReference)" Condition="'%(ProjectReference.ShipAsPlugin)' == 'true'" />
+    </ItemGroup>
+
+    <MSBuild Projects="@(_ShippedPluginProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)" Condition="'@(_ShippedPluginProject)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_ShippedPluginAssembly" />
+    </MSBuild>
+
+    <ItemGroup Condition="'@(_ShippedPluginAssembly)' != ''">
+      <_ShippedPluginFile Include="%(_ShippedPluginAssembly.RootDir)%(_ShippedPluginAssembly.Directory)**\*.*">
+        <PluginFolder>%(_ShippedPluginAssembly.Filename)</PluginFolder>
+      </_ShippedPluginFile>
+    </ItemGroup>
+
+    <Copy SourceFiles="@(_ShippedPluginFile)"
+          DestinationFiles="@(_ShippedPluginFile->'$(OutDir)plugins\%(PluginFolder)\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          Condition="'@(_ShippedPluginFile)' != ''" />
+  </Target>
+
+</Project>

@@ -5,16 +5,24 @@
   <PropertyGroup>
     <RootNamespace>Njord.Connector.Massive</RootNamespace>
     <Version>0.1.0</Version>
+    <!-- Built to be loaded in its own context: its dependencies are listed in its deps.json. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Njord.Connector.Massive.Tests" />
+    <InternalsVisibleTo Include="Njord.Benchmarks" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
+    <ProjectReference Include="..\..\Core\Njord.Plugins.Abstractions\Njord.Plugins.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

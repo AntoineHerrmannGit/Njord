@@ -15,6 +15,20 @@
     <ProjectReference Include="..\..\Core\Njord.Contracts\Njord.Contracts.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Njord.Bus\Njord.Bus.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Njord.Platform\Njord.Platform.csproj" />
+    <ProjectReference Include="..\..\Infrastructure\Njord.Plugins\Njord.Plugins.csproj" />
+    <ProjectReference Include="..\..\Infrastructure\Njord.Storage\Njord.Storage.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
+    <ProjectReference Include="..\..\Core\Njord.Plugins.Abstractions\Njord.Plugins.Abstractions.csproj" />
+  </ItemGroup>
+
+  <!-- Plugins shipped in plugins/, built first but never referenced: the Host loads them at runtime (ADR-011). -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Njord.Host.Tests" />
   </ItemGroup>
 
   <ItemGroup>
@@ -24,5 +38,7 @@
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <Import Project="..\..\..\build\ShipPlugins.targets" />
 
 </Project>
