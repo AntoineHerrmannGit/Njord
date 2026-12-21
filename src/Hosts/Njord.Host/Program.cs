@@ -5,9 +5,17 @@ namespace Njord.Host;
 /// <summary>Entry point of the Host process.</summary>
 internal static class Program
 {
-    /// <summary>Runs the Host until it is asked to stop; returns 1 when it cannot start (the reason is logged).</summary>
+    /// <summary>
+    /// Runs the Host until it is asked to stop; returns 1 when it cannot start (the reason is logged). With
+    /// <c>migrate-history</c> as first argument, copies the history to another folder instead (<see cref="MigrateHistoryCommand"/>).
+    /// </summary>
     public static async Task<int> Main(string[] args)
     {
+        if (MigrateHistoryCommand.IsAsked(args))
+        {
+            return await MigrateHistoryCommand.RunAsync(args, Console.Out, CancellationToken.None).ConfigureAwait(false);
+        }
+
         using var host = HostComposition.CreateBuilder(args).Build();
         try
         {

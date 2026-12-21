@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 11 (20/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, files bornées de bout en bout, mesures (§10). |
+| **Statut** | Version 12 (21/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, files bornées de bout en bout, mesures (§10), chargement de l'historique (§11). |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -99,7 +99,7 @@ Un message utilisé comme membre d'un autre message est écrit par son propre s�
 | Plage | Domaine |
 |---|---|
 | 1–99 | Protocole du bus (connexion, abonnements, accusés de réception, heartbeats) |
-| 100–199 | Market data |
+| 100–199 | Market data, dont le chargement de l'historique (§11) |
 | 200–299 | Backtests |
 | 300–399 | Stratégies |
 | 400–499 | Ordres et positions |
@@ -373,6 +373,35 @@ Avant correctif (tampon de rejeu en objets, GC de station de travail partout) :
 
 ---
 
-## 11. À venir
+## 11. Chargement de l'historique (plage 100–199)
+
+Un processus (interface, Worker de backtest…) demande au Host de rendre lisibles des jours d'une série de market data. Le Host, **seul écrivain** du dossier de données, télécharge ce qui manque ([02-architecture.md](02-architecture.md) §7.1). **Les données elles-mêmes ne passent jamais par le bus** : chaque processus lit les fichiers Parquet du dossier de données, en lecture seule. Sur ce poste, lire un jour d'un million de transactions prend environ 30 ms depuis un fichier, contre environ 1,5 s au débit maximal du bus (§10.2). Le bus ne porte que la commande et l'avancement (décision du 21/12/2026).
+
+| Id | Message | Genre | Contenu |
+|---|---|---|---|
+| 110 | `LoadHistory` | commande | `LoadId` (`Guid`, choisi par l'émetteur), `Instrument`, `DataType` (`trades`, `quotes`, `bars-1m`…), `Source` (`MASSIVE`…), `FirstDay` et `LastDay` (`DateOnly`, inclus) |
+| 111 | `HistoryDayReady` | événement | `LoadId`, `Day`, `EventCount`, `IsComplete`, `WasDownloaded` |
+| 112 | `HistoryLoadFinished` | événement | `LoadId`, `Outcome` (`Succeeded`, `NoProvider`, `ProviderFailed`, `Interrupted`, `Failed`), `Reason` (chaîne nullable), `FirstMissingDay` et `LastMissingDay` (nullables) |
+
+Sujets (`HistoryTopics`) :
+
+| Sujet | Message |
+|---|---|
+| `history.load` | `LoadHistory`, traitée par le Host |
+| `history.load.<LoadId>.day` | `HistoryDayReady` |
+| `history.load.<LoadId>.finished` | `HistoryLoadFinished` |
+
+Déroulement :
+
+1. L'émetteur s'abonne à `history.load.<LoadId>.*`, puis envoie la commande. Un écran qui suit tous les chargements s'abonne à `history.load.*.*`.
+2. Le Host répond aussitôt : acceptée, ou refusée avec la raison (type de données inconnu, nom de source invalide, instrument non attribué, dernier jour avant le premier, plus de 11 000 jours, identifiant déjà en cours, Host en arrêt). Le chargement se poursuit en arrière-plan.
+3. **Un événement par jour prêt** (décision du 21/12/2026) : d'abord les jours déjà enregistrés complets, puis chaque jour téléchargé, dans l'ordre, dès qu'il est écrit. Un consommateur peut lire un jour dès son événement, sans attendre la fin. Un jour pas encore commencé n'est jamais annoncé ; un jour non réglé est annoncé incomplet.
+4. Un `HistoryLoadFinished` clôt le chargement. En cas d'échec, il nomme les jours manquants ; les jours déjà annoncés restent lisibles. Un chargement en cours à l'arrêt du Host se clôt `Interrupted`.
+
+Deux chargements d'une même série ne téléchargent qu'une fois : le second attend le premier, puis trouve les jours enregistrés.
+
+---
+
+## 12. À venir
 
 Rien de prévu sur le bus pour J1. La latence de 10 µs au p99 à terme est inscrite en dette technique ([02-architecture.md](02-architecture.md) §18, `DT-01`). Le client Python du bus viendra avec J2 (ADR-019).

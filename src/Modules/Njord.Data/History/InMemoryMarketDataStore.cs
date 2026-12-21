@@ -13,6 +13,16 @@ public sealed class InMemoryMarketDataStore : IMarketDataStore
     private readonly Dictionary<SeriesKey, Dictionary<DateOnly, List<InMemoryDayVersion>>> _versionsBySeries = [];
 
     /// <inheritdoc />
+    public Task<IReadOnlyList<SeriesKey>> ListSeriesAsync(CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            IReadOnlyList<SeriesKey> series = _versionsBySeries.Keys.ToList();
+            return Task.FromResult(series);
+        }
+    }
+
+    /// <inheritdoc />
     public Task<SeriesCoverage> GetCoverageAsync(SeriesKey series, CancellationToken cancellationToken)
     {
         var versions = new List<StoredDayVersion>();

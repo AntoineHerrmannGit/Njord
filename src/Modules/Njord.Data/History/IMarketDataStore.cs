@@ -15,6 +15,9 @@ namespace Njord.Data.History;
 /// </remarks>
 public interface IMarketDataStore
 {
+    /// <summary>Every series the store holds at least one day of, in no particular order.</summary>
+    Task<IReadOnlyList<SeriesKey>> ListSeriesAsync(CancellationToken cancellationToken);
+
     /// <summary>The days of <paramref name="series"/> the store holds, with every version of each.</summary>
     Task<SeriesCoverage> GetCoverageAsync(SeriesKey series, CancellationToken cancellationToken);
 

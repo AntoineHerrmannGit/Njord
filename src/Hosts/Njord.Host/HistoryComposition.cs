@@ -17,7 +17,7 @@ namespace Njord.Host;
 /// <summary>
 /// Composes the market data history of the Host (architecture §7.1): the Parquet store in the data folder, the secrets
 /// file, the code table, and the historical data providers of the plugins. Built when first needed, from the final
-/// configuration: nothing is created on disk before.
+/// configuration: nothing is created on disk before. The loads asked for on the bus run in the Host, its only writer.
 /// </summary>
 internal static class HistoryComposition
 {
@@ -37,6 +37,7 @@ internal static class HistoryComposition
             services.GetRequiredService<IMarketDataCache>(),
             services.GetRequiredService<IClock>()));
         builder.Services.AddHostedService<PluginReportService>();
+        builder.Services.AddHostedService<HistoryLoadService>();
     }
 
     private static DataOptions DataOptionsOf(IServiceProvider services)
