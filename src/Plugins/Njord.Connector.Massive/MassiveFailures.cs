@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Njord.Data.Sources;
 
 namespace Njord.Connector.Massive;
@@ -35,6 +36,22 @@ internal static class MassiveFailures
 
         return new ProviderFailure(ProviderFailureReason.Unavailable, $"Massive failed to answer ({code}){said}");
     }
+
+    /// <summary>Massive cannot be reached, for <paramref name="reason"/>.</summary>
+    public static ProviderFailure Unreachable(string reason)
+        => new(ProviderFailureReason.Unavailable, $"Massive cannot be reached: {reason}.");
+
+    /// <summary>Massive answered what Njord cannot read.</summary>
+    public static ProviderFailure Unreadable(Exception exception)
+        => new(ProviderFailureReason.Unavailable, $"Massive returned data Njord cannot read: {exception.Message}");
+
+    /// <summary>
+    /// True when <paramref name="exception"/> comes from data of the vendor that breaks the documentation or a rule of
+    /// the domain (a bar whose high is under its low): an expected failure of the source, not a bug of Njord.
+    /// </summary>
+    public static bool IsUnreadable(Exception exception)
+        => exception is JsonException or InvalidDataException or FormatException or OverflowException or ArgumentException
+            or InvalidOperationException or KeyNotFoundException;
 
     private static string Shorten(string body)
     {

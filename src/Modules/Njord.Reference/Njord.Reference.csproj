@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Core\Njord.Composition\Njord.Composition.csproj" />
   </ItemGroup>
 
   <!-- Registration of its services (docs/03-bonnes-pratiques.md §5.1). -->

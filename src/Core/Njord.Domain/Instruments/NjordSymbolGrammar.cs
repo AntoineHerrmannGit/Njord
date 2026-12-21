@@ -59,6 +59,23 @@ internal static class NjordSymbolGrammar
         }
     }
 
+    /// <summary>
+    /// True when <paramref name="root"/>, the part after the colon, names a family of <paramref name="symbolClass"/>:
+    /// the product of futures, such as <c>ES</c>, or the root of options, such as <c>SPXW</c> or <c>AAPL.US</c>.
+    /// </summary>
+    public static bool IsValidChainRoot(NjordSymbolClass symbolClass, string root)
+    {
+        switch (symbolClass)
+        {
+            case NjordSymbolClass.Future:
+                return IsProduct(root);
+            case NjordSymbolClass.Option:
+                return IsOptionRoot(root);
+            default:
+                return false;
+        }
+    }
+
     /// <summary>A ticker and the ISO 3166 country of its market, such as <c>AAPL.US</c>.</summary>
     private static bool IsListing(string code)
     {
@@ -93,12 +110,10 @@ internal static class NjordSymbolGrammar
             return false;
         }
 
-        var product = code[..dot];
-        var month = code[(dot + 1)..];
-        return IsCode(product, MaxProductLength) && !product.Contains('-', StringComparison.Ordinal) && IsMonth(month);
+        return IsProduct(code[..dot]) && IsMonth(code[(dot + 1)..]);
     }
 
-    /// <summary>An underlying (index code or listing), an expiry date, C or P, and a strike, such as <c>AAPL.US.2026-12-18.P.252.5</c>.</summary>
+    /// <summary>An option root, an expiry date, C or P, and a strike, such as <c>SPXW.2026-12-18.C.6000</c> or <c>AAPL.US.2026-12-18.P.252.5</c>.</summary>
     private static bool IsOption(string code)
     {
         var segments = code.Split('.');
@@ -108,12 +123,22 @@ internal static class NjordSymbolGrammar
             return false;
         }
 
-        var underlying = string.Join('.', segments[..expiry]);
+        var root = string.Join('.', segments[..expiry]);
         var right = segments[expiry + 1];
         var strike = string.Join('.', segments[(expiry + 2)..]);
-        var isUnderlying = IsCode(underlying, MaxIndexCodeLength) || IsListing(underlying);
-        return isUnderlying && (right == "C" || right == "P") && IsStrike(strike);
+        return IsOptionRoot(root) && (right == "C" || right == "P") && IsStrike(strike);
     }
+
+    /// <summary>The product code of futures, such as <c>ES</c>: letters and digits.</summary>
+    private static bool IsProduct(string code)
+        => IsCode(code, MaxProductLength) && !code.Contains('-', StringComparison.Ordinal);
+
+    /// <summary>
+    /// The root an option is listed under: an index option root, such as <c>SPX</c> or <c>SPXW</c>, or an equity
+    /// option root and the country of its market, such as <c>AAPL.US</c> or, after a corporate action, <c>AAPL1.US</c>.
+    /// </summary>
+    private static bool IsOptionRoot(string root)
+        => IsCode(root, MaxIndexCodeLength) || IsListing(root);
 
     /// <summary>Upper-case letters, digits and '-', starting with a letter or digit.</summary>
     private static bool IsCode(string code, int maxLength)

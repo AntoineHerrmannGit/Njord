@@ -360,6 +360,7 @@
           "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
           "Njord.Plugins.Abstractions": "[1.0.0, )",
+          "Njord.Reference": "[1.0.0, )",
           "Njord.Security": "[1.0.0, )"
         }
       },
@@ -431,6 +432,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
+          "Njord.Composition": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )"
         }
       },

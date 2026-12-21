@@ -14,5 +14,6 @@ public sealed class ReferenceServiceCollectionExtensionsTests
 
         using var container = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
         Assert.Same(container.GetRequiredService<InstrumentReference>(), container.GetRequiredService<IInstrumentResolver>());
+        Assert.Empty(container.GetRequiredService<InstrumentImport>().Sources);
     }
 }

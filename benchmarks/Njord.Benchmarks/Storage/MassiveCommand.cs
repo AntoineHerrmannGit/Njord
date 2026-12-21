@@ -49,7 +49,7 @@ internal static class MassiveCommand
         var series = new SeriesKey(registration.Instrument, MarketDataType.Bars(BarPeriod.OneMinute), options.Source);
         var codes = new ReferenceProviderCodes(reference);
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-        var massive = new MassiveHistoricalDataProvider(http, options, new FileSecretProvider(secretsPath), codes, clock);
+        var massive = new MassiveHistoricalDataProvider(new MassiveConnection(http, options, new FileSecretProvider(secretsPath), clock), codes);
         var history = new HistoricalDataService(
             new ParquetMarketDataStore(new LocalDiskBackend(storeFolder)), new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([massive]), new NoMarketDataCache(), clock);
 

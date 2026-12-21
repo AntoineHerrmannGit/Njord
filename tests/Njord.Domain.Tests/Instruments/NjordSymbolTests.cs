@@ -15,6 +15,8 @@ public sealed class NjordSymbolTests
     [InlineData("FUT:ES.2027-03", NjordSymbolClass.Future)]
     [InlineData("OPT:SPX.2026-12-18.C.6000", NjordSymbolClass.Option)]
     [InlineData("OPT:AAPL.US.2026-12-18.P.252.5", NjordSymbolClass.Option)]
+    [InlineData("OPT:SPXW.2026-12-18.C.6000", NjordSymbolClass.Option)]
+    [InlineData("OPT:AAPL1.US.2026-12-18.C.250", NjordSymbolClass.Option)]
     public void Symbol_of_each_class_is_read(string text, NjordSymbolClass symbolClass)
     {
         var symbol = NjordSymbol.Parse(text);

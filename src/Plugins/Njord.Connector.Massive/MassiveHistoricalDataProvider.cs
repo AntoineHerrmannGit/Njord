@@ -1,61 +1,39 @@
-using System.Net.Http.Headers;
 using System.Reflection;
-using System.Text.Json;
 using Njord.Connector.Massive.Datasets;
 using Njord.Data.Sources;
 using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
-using Njord.Security.Secrets;
 
 namespace Njord.Connector.Massive;
 
 /// <summary>
 /// Historical market data of Massive, formerly Polygon.io (DATA-02), through its REST API: trades, quotes and bars of
-/// US stocks. The API key comes from the secret provider and goes in a header, never in an address; calls are paced
-/// to the limit of the plan. Days are asked by runs: one request per run of days with the same ticker, page after page.
+/// US stocks, through the <see cref="MassiveConnection"/> of the plugin. Days are asked by runs: one request per run of
+/// days with the same ticker, page after page.
 /// </summary>
 public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
 {
     private static readonly string _connectorVersion = typeof(MassiveHistoricalDataProvider).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
 
-    private readonly HttpClient _http;
-    private readonly MassiveOptions _options;
-    private readonly ISecretProvider _secrets;
+    private readonly MassiveConnection _connection;
     private readonly IProviderCodes _codes;
-    private readonly IClock _clock;
-    private readonly CallPacer _pacer;
-    private readonly Uri _baseAddress;
 
-    /// <summary>
-    /// Creates the connector with its options, read from its settings by <see cref="MassivePluginRegistration"/>;
-    /// <paramref name="http"/> is owned by the process.
-    /// </summary>
-    public MassiveHistoricalDataProvider(
-        HttpClient http,
-        MassiveOptions options,
-        ISecretProvider secrets,
-        IProviderCodes codes,
-        IClock clock)
+    /// <summary>Creates the connector over the access to Massive shared by the plugin.</summary>
+    public MassiveHistoricalDataProvider(MassiveConnection connection, IProviderCodes codes)
     {
-        ArgumentNullException.ThrowIfNull(options);
-        _http = http;
-        _options = options;
-        _secrets = secrets;
+        _connection = connection;
         _codes = codes;
-        _clock = clock;
-        _pacer = new CallPacer(options.CallsPerMinute);
-        _baseAddress = options.BaseAddress.AbsoluteUri.EndsWith('/') ? options.BaseAddress : new Uri($"{options.BaseAddress.AbsoluteUri}/");
     }
 
     /// <inheritdoc />
     public DataSource Source
-        => _options.Source;
+        => _connection.Options.Source;
 
     /// <inheritdoc />
     public TimeSpanNs SettlingDelay
-        => _options.SettlingDelay;
+        => _connection.Options.SettlingDelay;
 
     #region Fetching days
 
@@ -78,14 +56,13 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
             return new ProviderResponse<TEvent>(new ProviderFailure(ProviderFailureReason.NotCovered, uncovered));
         }
 
-        var apiKey = await _secrets.FindSecretAsync(_options.ApiKeySecret, cancellationToken);
+        var apiKey = await _connection.FindApiKeyAsync(cancellationToken);
         if (apiKey is null)
         {
-            var message = $"No API key for Massive: add the secret '{_options.ApiKeySecret}' to the secrets of Njord.";
-            return new ProviderResponse<TEvent>(new ProviderFailure(ProviderFailureReason.Unauthorized, message));
+            return new ProviderResponse<TEvent>(new ProviderFailure(ProviderFailureReason.Unauthorized, _connection.MissingKeyMessage));
         }
 
-        var retrievedAt = _clock.Now;
+        var retrievedAt = _connection.Clock.Now;
         var fetchedDays = new List<FetchedDay<TEvent>>();
         foreach (var run in await RunsOfSameCodeAsync(series.Instrument, days, cancellationToken))
         {
@@ -96,7 +73,7 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
             }
 
             var firstPage = dataset.FirstPage(run.Code, series, DayRange.StartOf(run.Days.First), DayRange.StartOf(run.Days.Last.AddDays(1)));
-            var fetched = await FetchAllPagesAsync(dataset, series, new Uri(_baseAddress, firstPage), apiKey, cancellationToken);
+            var fetched = await FetchAllPagesAsync(dataset, series, _connection.Address(firstPage), apiKey, cancellationToken);
             if (fetched.Failure is not null)
             {
                 return new ProviderResponse<TEvent>(fetched.Failure);
@@ -108,7 +85,7 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
             }
             catch (InvalidDataException exception)
             {
-                return new ProviderResponse<TEvent>(Unreadable(exception));
+                return new ProviderResponse<TEvent>(MassiveFailures.Unreadable(exception));
             }
         }
 
@@ -151,71 +128,18 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
         Uri? page = firstPage;
         while (page is not null)
         {
-            if (Uri.Compare(page, _baseAddress, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) != 0)
+            var answer = await _connection.GetAsync(page, apiKey, document => dataset.ReadPage(document, series), cancellationToken);
+            if (answer.Failure is not null)
             {
-                var message = $"Massive sent the next page to another server, {page.Host}: the API key is not sent there.";
-                return new FetchedEvents<TEvent>(new ProviderFailure(ProviderFailureReason.Unavailable, message));
+                return new FetchedEvents<TEvent>(answer.Failure);
             }
 
-            await WaitForTurnAsync(cancellationToken);
-            using var request = new HttpRequestMessage(HttpMethod.Get, page);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-            HttpResponseMessage response;
-            try
-            {
-                response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-            }
-            catch (HttpRequestException exception)
-            {
-                return new FetchedEvents<TEvent>(Unreachable(exception.Message));
-            }
-            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                return new FetchedEvents<TEvent>(Unreachable("no answer in time"));
-            }
-
-            using (response)
-            {
-                if (!response.IsSuccessStatusCode)
-                {
-                    var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                    return new FetchedEvents<TEvent>(MassiveFailures.FromStatus(response.StatusCode, body));
-                }
-
-                try
-                {
-                    await using var content = await response.Content.ReadAsStreamAsync(cancellationToken);
-                    using var document = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken);
-                    var read = dataset.ReadPage(document.RootElement, series);
-                    events.AddRange(read.Events);
-                    page = read.NextPage;
-                }
-                catch (Exception exception) when (exception is JsonException or InvalidDataException or FormatException or OverflowException or ArgumentException)
-                {
-                    // Data of the vendor that breaks the documentation or a rule of the domain (a bar whose high is
-                    // under its low): an expected failure of the source, not a bug of Njord.
-                    return new FetchedEvents<TEvent>(Unreadable(exception));
-                }
-            }
+            events.AddRange(answer.Value!.Events);
+            page = answer.Value.NextPage;
         }
 
         return new FetchedEvents<TEvent>(events);
     }
-
-    private async Task WaitForTurnAsync(CancellationToken cancellationToken)
-    {
-        var wait = _pacer.Reserve(_clock.Now);
-        if (wait > TimeSpanNs.Zero)
-        {
-            await Task.Delay(wait.ToTimeSpan(), cancellationToken);
-        }
-    }
-
-    private static ProviderFailure Unreachable(string reason)
-        => new(ProviderFailureReason.Unavailable, $"Massive cannot be reached: {reason}.");
-
-    private static ProviderFailure Unreadable(Exception exception)
-        => new(ProviderFailureReason.Unavailable, $"Massive returned data Njord cannot read: {exception.Message}");
 
     #endregion
 }
