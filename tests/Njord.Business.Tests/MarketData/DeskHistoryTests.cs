@@ -11,7 +11,7 @@ namespace Njord.Business.Tests.MarketData;
 
 /// <summary>
 /// The Host of the desk downloads the history through the connectors found in its plugins folder, with the key of the
-/// user's secrets file and the tickers of its configuration, and keeps it in its data folder across restarts.
+/// user's secrets file and the tickers of its instrument reference, and keeps it in its data folder across restarts.
 /// </summary>
 public sealed class DeskHistoryTests : IDisposable
 {
@@ -39,9 +39,10 @@ public sealed class DeskHistoryTests : IDisposable
     [Fact]
     public async Task Week_loaded_through_the_massive_plugin_is_kept_across_a_restart_of_the_host()
     {
-        // Given the desk's key of Massive in the user's secrets file, Apple's ticker in the configuration,
+        // Given the desk's key of Massive in the user's secrets file, Apple's ticker at Massive in the reference,
         // and Apple's opening bar published every day of the week
         await File.WriteAllTextAsync(Path.Combine(_folder, "secrets.json"), """{ "massive.api_key": "free-plan-key" }""", TestContext.Current.CancellationToken);
+        await ReferenceSamples.WriteAppleAsync(Path.Combine(_folder, "data"), TestContext.Current.CancellationToken);
         foreach (var day in new DayRange(_monday, _friday).Days)
         {
             _massive.PublishBar((DayRange.StartOf(day) + TimeSpanNs.FromSeconds((14 * 3_600) + (30 * 60))).Nanoseconds / 1_000_000, 250m);
@@ -72,10 +73,7 @@ public sealed class DeskHistoryTests : IDisposable
         var builder = HostComposition.CreateBuilder([]);
         builder.Configuration.AddInMemoryCollection([
             new KeyValuePair<string, string?>("Njord:Data:Folder", Path.Combine(_folder, "data")),
-            new KeyValuePair<string, string?>("Njord:Data:SecretsFile", Path.Combine(_folder, "secrets.json")),
-            new KeyValuePair<string, string?>("Njord:Data:ProviderCodes:0:Source", "MASSIVE"),
-            new KeyValuePair<string, string?>("Njord:Data:ProviderCodes:0:Instrument", "1842"),
-            new KeyValuePair<string, string?>("Njord:Data:ProviderCodes:0:Code", "AAPL")]);
+            new KeyValuePair<string, string?>("Njord:Data:SecretsFile", Path.Combine(_folder, "secrets.json"))]);
         builder.Services.AddSingleton<IClock>(_clock);
         builder.Services.AddSingleton(_http);
         return builder.Build();

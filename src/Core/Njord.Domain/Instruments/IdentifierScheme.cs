@@ -1,3 +1,5 @@
+using Njord.Domain.MarketData;
+
 namespace Njord.Domain.Instruments;
 
 /// <summary>
@@ -34,6 +36,25 @@ public readonly record struct IdentifierScheme
     /// <summary>Ticker symbol, only meaningful on a given venue.</summary>
     public static IdentifierScheme Ticker
         => new("TICKER");
+
+    /// <summary>The <see cref="NjordSymbol"/>, the name of an instrument in Njord.</summary>
+    public static IdentifierScheme Njord
+        => new("NJORD");
+
+    /// <summary>
+    /// The codes of a data provider, such as <c>I:SPX</c> at <c>MASSIVE</c>: the scheme is named after its source.
+    /// </summary>
+    /// <exception cref="ArgumentException">The source has the name of a standard scheme.</exception>
+    public static IdentifierScheme ForSource(DataSource source)
+    {
+        var scheme = new IdentifierScheme(source.Name);
+        if (scheme == Njord || scheme == Isin || scheme == Figi || scheme == Ticker)
+        {
+            throw new ArgumentException($"A source cannot be named {source}: it is the name of a standard scheme.", nameof(source));
+        }
+
+        return scheme;
+    }
 
     /// <summary>Name of the scheme, e.g. <c>ISIN</c>.</summary>
     public string Name { get; }

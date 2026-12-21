@@ -37,6 +37,28 @@ public sealed class LocalDiskBackendTests : IDisposable
     }
 
     [Fact]
+    public void Replaced_file_reads_its_new_content_and_leaves_no_temporary_file()
+    {
+        _backend.ReplaceAtomically("a/file.bin", stream => stream.WriteByte(1));
+        _backend.ReplaceAtomically("a/file.bin", stream => stream.WriteByte(2));
+
+        using var read = _backend.OpenRead("a/file.bin");
+        Assert.Equal(2, read.ReadByte());
+        Assert.Equal(["file.bin"], Directory.GetFiles(Path.Combine(_folder.Path, "a")).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void Failed_replacement_keeps_the_old_content()
+    {
+        _backend.ReplaceAtomically("file.bin", stream => stream.WriteByte(1));
+
+        Assert.Throws<InvalidOperationException>(() => _backend.ReplaceAtomically("file.bin", _ => throw new InvalidOperationException("Broken writer.")));
+
+        using var read = _backend.OpenRead("file.bin");
+        Assert.Equal(1, read.ReadByte());
+    }
+
+    [Fact]
     public void Missing_root_is_created_by_the_first_file_written_only()
     {
         var root = Path.Combine(_folder.Path, "data");
@@ -49,6 +71,14 @@ public sealed class LocalDiskBackendTests : IDisposable
         backend.CreateAtomically("file.bin", stream => stream.WriteByte(1));
 
         Assert.Equal(["file.bin"], backend.ListFiles(""));
+    }
+
+    [Fact]
+    public void Deleting_a_file_of_a_missing_folder_does_nothing()
+    {
+        _backend.Delete("nowhere/file.bin");
+
+        Assert.Empty(_backend.ListFiles("nowhere"));
     }
 
     [Fact]

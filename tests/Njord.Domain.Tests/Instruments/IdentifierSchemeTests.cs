@@ -22,6 +22,24 @@ public sealed class IdentifierSchemeTests
     }
 
     [Fact]
+    public void Codes_of_a_provider_are_a_scheme_named_after_its_source()
+    {
+        var scheme = IdentifierScheme.ForSource(new Domain.MarketData.DataSource("MASSIVE"));
+
+        Assert.Equal("MASSIVE", scheme.Name);
+        Assert.False(scheme.IsVenueScoped);
+    }
+
+    [Theory]
+    [InlineData("NJORD")]
+    [InlineData("ISIN")]
+    [InlineData("TICKER")]
+    public void Source_cannot_take_the_name_of_a_standard_scheme(string name)
+    {
+        Assert.Throws<ArgumentException>(() => IdentifierScheme.ForSource(new Domain.MarketData.DataSource(name)));
+    }
+
+    [Fact]
     public void Only_tickers_are_venue_scoped()
     {
         Assert.True(IdentifierScheme.Ticker.IsVenueScoped);

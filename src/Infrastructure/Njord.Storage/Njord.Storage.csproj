@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Reference\Njord.Reference.csproj" />
   </ItemGroup>
 
   <ItemGroup>

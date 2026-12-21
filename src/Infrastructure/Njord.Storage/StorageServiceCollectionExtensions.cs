@@ -2,8 +2,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Njord.Data.History;
+using Njord.Reference;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
+using Njord.Storage.Reference;
 
 namespace Njord.Storage;
 
@@ -20,10 +22,36 @@ public static class StorageServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(section);
+        AddDataFolder(services, section);
+        services.AddSingleton<IMarketDataStore, ParquetMarketDataStore>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the <see cref="IReferenceDataStore"/> of JSON files under <c>reference/</c> in the data folder named in
+    /// <paramref name="section"/>; nothing is created on disk before the first instrument registered.
+    /// </summary>
+    /// <param name="services">The services of the process.</param>
+    /// <param name="section">The section <c>Njord:Data</c> of the configuration.</param>
+    public static IServiceCollection AddJsonReferenceDataStore(this IServiceCollection services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(section);
+        AddDataFolder(services, section);
+        services.AddSingleton<IReferenceDataStore, JsonReferenceDataStore>();
+        return services;
+    }
+
+    /// <summary>The data folder, shared by the stores: its settings and its disk, registered once.</summary>
+    private static void AddDataFolder(IServiceCollection services, IConfiguration section)
+    {
+        if (services.Any(service => service.ServiceType == typeof(IStorageBackend)))
+        {
+            return;
+        }
+
         services.Configure<MarketDataStoreOptions>(section);
         services.AddSingleton<IStorageBackend>(provider
             => new LocalDiskBackend(provider.GetRequiredService<IOptions<MarketDataStoreOptions>>().Value.FolderOrDefault()));
-        services.AddSingleton<IMarketDataStore, ParquetMarketDataStore>();
-        return services;
     }
 }

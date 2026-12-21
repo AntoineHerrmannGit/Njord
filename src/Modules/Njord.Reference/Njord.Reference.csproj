@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: the instrument reference (architecture §6.2, DATA-09). For now the mapping between the Njord
+       symbol of each instrument, its InstrumentId and its codes at each data provider, all dated. -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Reference</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+  </ItemGroup>
+
+  <!-- Registration of its services (docs/03-bonnes-pratiques.md §5.1). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+</Project>

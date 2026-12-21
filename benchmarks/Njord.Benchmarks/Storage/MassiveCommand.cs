@@ -9,6 +9,7 @@ using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Platform.Secrets;
 using Njord.Platform.Time;
+using Njord.Reference;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
 
@@ -23,8 +24,6 @@ namespace Njord.Benchmarks.Storage;
 internal static class MassiveCommand
 {
     public const string Name = "massive";
-
-    private static readonly InstrumentId _instrument = new(1);
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -43,9 +42,12 @@ internal static class MassiveCommand
             DateOnly.ParseExact(fromText, "yyyy-MM-dd", CultureInfo.InvariantCulture),
             DateOnly.ParseExact(toText, "yyyy-MM-dd", CultureInfo.InvariantCulture));
         var options = MassiveOptions.FreePlan;
-        var series = new SeriesKey(_instrument, MarketDataType.Bars(BarPeriod.OneMinute), options.Source);
         var clock = new SystemClock();
-        var codes = new FixedProviderCodes([new ProviderCode(options.Source, _instrument, ticker)]);
+        using var reference = new InstrumentReference(new InMemoryReferenceDataStore());
+        var registration = await reference.RegisterAsync(
+            ticker, NjordSymbol.Parse($"EQ:{ticker}.US"), days.First, [new InstrumentIdentifier(IdentifierScheme.ForSource(options.Source), ticker)], CancellationToken.None);
+        var series = new SeriesKey(registration.Instrument, MarketDataType.Bars(BarPeriod.OneMinute), options.Source);
+        var codes = new ReferenceProviderCodes(reference);
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         var massive = new MassiveHistoricalDataProvider(http, options, new FileSecretProvider(secretsPath), codes, clock);
         var history = new HistoricalDataService(

@@ -186,13 +186,20 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
-          "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
           "Njord.Composition": "[1.0.0, )",
-          "Njord.Domain": "[1.0.0, )"
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Reference": "[1.0.0, )"
         }
       },
       "njord.domain": {
         "type": "Project"
+      },
+      "njord.reference": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
+          "Njord.Domain": "[1.0.0, )"
+        }
       },
       "njord.storage": {
         "type": "Project",
@@ -200,6 +207,7 @@
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
           "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
+          "Njord.Reference": "[1.0.0, )",
           "ParquetSharp": "[26.0.0, )"
         }
       },
