@@ -177,7 +177,7 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
 
 | Module | Responsabilité | Ports principaux (exemples) | Exigences |
 |---|---|---|---|
-| `Njord.Data` | Ingestion, cache, stockage et rejeu de market data ; qualité ; agrégation | `IHistoricalDataProvider`, `IMarketDataFeed`, `IMarketDataStore`, `IStorageBackend` | DATA-01…14 |
+| `Njord.Data` | Ingestion, cache, stockage et rejeu de market data ; qualité ; agrégation | `IHistoricalDataProvider`, `IMarketDataFeed`, `IMarketDataStore`, `IMarketDataCache`, `IStorageBackend` | DATA-01…14 |
 | `Njord.Reference` | Référentiel d'instruments, attribution des `InstrumentId`, liens datés avec les identifiants externes (un identifiant désigne au plus un instrument à une date donnée), résolution à une date, OST, rolls, calendriers. | `IReferenceDataStore`, `IReferenceDataProvider`, `IInstrumentResolver` | DATA-09, DATA-10 |
 | `Njord.Analytics` | Indicateurs et statistiques, partagés par les graphiques et les stratégies | — (bibliothèque pure) | ANA-02, ANA-04 |
 | `Njord.Pricing` | Modèles de pricing, grecs, courbes, surfaces, calibration | `IPricingModel`, `ICurveBuilder`, `IVolSurfaceBuilder` | PRC-01…06 |
@@ -235,15 +235,19 @@ Règles :
 
 | Aspect | Décision |
 |---|---|
-| Objectif | Constituer un historique local servant de cache : rien de ce qui a été téléchargé n'est redemandé (`DATA-04`). |
-| Exigences de format | **Lisible**, c'est-à-dire exploitable par des outils standards, Python compris, et **performant** en écriture continue et en rejeu séquentiel. Le format est caché derrière `IMarketDataStore` (`ADR-006`). |
-| Choix | Arrêté au début de l'implémentation sur la base d'un **benchmark** (écriture, rejeu tick à tick, lecture par plage). **Candidat par défaut : Parquet.** |
-| Organisation | Partitionnement par type de donnée / instrument / jour. Un catalogue indique ce qui est présent, pour savoir sans lecture ce qu'il manque à télécharger. |
+| Objectif | Constituer un **historique local** : rien de ce qui a été téléchargé n'est redemandé (`DATA-04`). C'est la copie locale permanente des données des fournisseurs, sans purge (`DATA-07`). |
+| Port | `IMarketDataStore`, en termes métier seulement (séries, jours, lots d'événements, couverture), sans fichier ni chemin. Les fichiers en sont une implémentation ; une **base de données** en sera une autre, sans toucher au reste de l'application (chantier ultérieur, base non choisie). Une **suite de tests de contrat** vérifie toute implémentation, et un **outil de migration** copie un store dans un autre en passant par le port. |
+| Séries | Une série = un instrument, un type de donnée (transactions, meilleure offre et demande, barres d'une période) et **un fournisseur** : deux sources ne sont jamais mélangées. Chaque jour enregistré garde sa **provenance** (fournisseur, jeu de données, date du téléchargement, version du connecteur), dans le catalogue et dans le fichier. |
+| Couverture | Au **jour** : on télécharge et on enregistre par jour entier. Un jour sans données est noté couvert et vide, pour ne jamais le redemander. Le jour en cours n'est jamais noté complet. Un jour enregistré ne change plus : une correction du fournisseur en fait une nouvelle version. |
+| Format | **Parquet** (`ADR-006`) : auto-descriptif, lisible depuis tout langage (Python, R, Java, Rust, DuckDB…), colonnes lues par leur nom. Le schéma de fichier est documenté et versionné, distinct des classes C# : on n'ajoute que des colonnes, sans jamais renommer ni changer un type ; à la lecture, une colonne absente prend sa valeur par défaut, une colonne inconnue est ignorée. Prix en `DECIMAL(18,9)`, quantités en `DECIMAL(18,6)` sur `INT64`, horodatages en `TIMESTAMP(NANOS, UTC)`. La bibliothèque .NET (Parquet.Net ou ParquetSharp), la compression et la taille des blocs se choisissent sur benchmark. |
+| Organisation | Un fichier par série et par jour, `marketdata/<type>/<fournisseur>/<instrument>/<année>/<jour>.parquet`, et un catalogue par série qui dit, sans lecture, ce qui est présent. Écriture dans un fichier temporaire renommé ensuite, puis mise à jour du catalogue : un arrêt brutal ne laisse rien de partiel. Le Host est le seul à écrire ; les autres processus lisent directement les fichiers. |
+| Cache mémoire | Optionnel et distinct de l'historique : `IMarketDataCache`, placé devant la lecture. Seule l'implémentation sans cache existe ; un cache en mémoire borné, ou partagé (Redis…), viendra si une mesure le justifie. Le flux de lecture marche à l'identique sans lui. |
 | Volumétrie | Un seul disque local en J1. Le stockage passe par `IStorageBackend` : ajouter des volumes, un NAS ou un stockage distant revient à ajouter une implémentation (`DATA-08`). |
+| Fournisseurs | `IHistoricalDataProvider`, un connecteur par fournisseur. Premier : **Polygon / Massive**. Clé d'API hors du dépôt, lue par le fournisseur de secrets (`NF-08`). |
 
 ### 7.2 Autres données : fichiers maison
 
-Aucune base de données (`ADR-007`).
+Aucune base de données (`ADR-007`). Le store de market data est conçu pour pouvoir migrer vers une base plus tard (§7.1).
 
 | Donnée | Format |
 |---|---|
@@ -405,7 +409,7 @@ Toute nouvelle dépendance doit être ajoutée à cette liste, avec sa justifica
 | Dock | Docking, workspaces | UI | Composant complexe, standard de l'écosystème |
 | AvaloniaEdit | Éditeur de code | UI | Idem |
 | Bibliothèque de graphiques (à choisir) | Charting du MVP | UI, derrière `IChartSurface` | Temporaire, remplacée par un moteur maison |
-| Bibliothèque Parquet (si retenue) | Format du store de market data | Adaptateur de stockage | Format lisible standard |
+| Bibliothèque Parquet (Parquet.Net ou ParquetSharp, choisie sur benchmark) | Format du store de market data | Adaptateur de stockage | Format lisible standard |
 | SDK des fournisseurs | Connecteurs data et brokers | Plugin du connecteur uniquement | Toléré, confiné à son `AssemblyLoadContext` |
 | xUnit v3 (Microsoft Testing Platform), BenchmarkDotNet | Tests et benchmarks | Projets de test uniquement | Jamais livrés |
 | System.IO.Pipelines | Lecture et écriture des trames du bus | `Njord.Bus` uniquement | Bibliothèque Microsoft de référence pour les flux d'octets, sans copie ni allocation par trame. Incluse dans .NET : aucun paquet à référencer |
@@ -491,8 +495,8 @@ Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-prat
 | ADR-003 | Hot path sur des anneaux **de type Disruptor**, implémentés en interne. | Boucle mono-thread ; `System.Threading.Channels`. |
 | ADR-004 | Interface **Avalonia**. | Uno Platform, web local, rendu maison. |
 | ADR-005 | Graphiques : bibliothèque existante derrière une abstraction pour le MVP, moteur maison ensuite. | Maison immédiat ; bibliothèque définitive. |
-| ADR-006 | Store de market data : format **lisible et performant**, choisi sur benchmark, derrière `IMarketDataStore`. Candidat : Parquet. | Base time-series externe. |
-| ADR-007 | Autres données en **fichiers maison** (JSON, journaux binaires), sans base de données. | SQLite, LiteDB. |
+| ADR-006 | Store de market data : format **lisible et performant**, choisi sur benchmark, derrière `IMarketDataStore`. Candidat : Parquet. *Amendé le 21/12/2026 : Parquet retenu, pour être lisible depuis tout langage et indépendant de la version du modèle (schéma dans le fichier, colonnes par nom, ajout seul) ; bibliothèque .NET choisie sur benchmark.* | Base time-series externe ; format colonnaire maison (illisible sans lecteur dédié) ; Arrow IPC (moins fait pour l'archivage) ; Avro (en lignes) ; CSV (sans types, volumineux). |
+| ADR-007 | Autres données en **fichiers maison** (JSON, journaux binaires), sans base de données. *Amendé le 21/12/2026 : le store de market data doit pouvoir migrer vers une base de données plus tard, par son port, sans toucher au reste.* | SQLite, LiteDB. |
 | ADR-008 | Stratégies : Roslyn + `AssemblyLoadContext` déchargeable ; in-process en live et en backtest, multi-process pour l'optimisation et l'isolation. | Un processus par stratégie. |
 | ADR-009 | Prix et quantités en **virgule fixe `long` à échelle globale fixe** (prix 10⁻⁹, quantités 10⁻⁶), pas de cotation porté par l'instrument ; `double` pour les calculs analytiques. *Amendé le 19/12/2026 : échelle globale au lieu d'une échelle par instrument.* | `decimal` partout, `double` partout, échelle par instrument (nombre de ticks). |
 | ADR-010 | Horloge injectée ; horodatages en **nanosecondes UTC sur 64 bits**. | `DateTime` / `DateTimeOffset`. |
@@ -518,7 +522,7 @@ Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-prat
 | # | Question | Jalon |
 |---|---|---|
 | Q1 | Bibliothèque de graphiques du MVP (ScottPlot, LiveCharts2…) : à choisir sur prototype (volumétrie, chandeliers, interactions). | J1 |
-| Q2 | Format du store de market data : benchmark Parquet contre un format colonnaire maison. | J1 |
+| Q2 | Format du store de market data. *Tranchée le 21/12/2026 : Parquet ; reste à choisir la bibliothèque .NET sur benchmark.* | J1 |
 | Q3 | Schéma de sérialisation du bus : écriture manuelle ou générateur de code source (*source generator*) maison. | J1 |
 | Q4 | Distribution de l'application : publication *self-contained*, installeurs Windows et Linux. | J1 |
 | Q5 | Faisabilité de l'affinité CPU et de l'isolation de cœurs sous Windows et Linux, et gains mesurés. | J2 |

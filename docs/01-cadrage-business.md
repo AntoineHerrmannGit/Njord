@@ -264,7 +264,7 @@ Le **niveau de réalisme s'adapte au type de stratégie** (systématique lente, 
 
 À trancher au fil de l'eau, au plus tard au début du jalon concerné.
 
-1. **Data vendor du MVP** : quel fournisseur pour l'historique (J1) puis le temps réel (J2) ? Le choix dépend du coût et de la couverture des quatre classes d'actifs du MVP.
+1. **Data vendor du MVP** : quel fournisseur pour l'historique (J1) puis le temps réel (J2) ? Le choix dépend du coût et de la couverture des quatre classes d'actifs du MVP. *Historique J1 tranché le 21/12/2026 : Polygon / Massive. Le temps réel (J2) reste ouvert.*
 2. **Premier broker** (J3) : lequel, et via API ou FIX ?
 3. **Places prioritaires** pour le MVP : quelles bourses pour les actions, futures et options ?
 4. **Cibles chiffrées de débit** (NF-03) : nombre d'instruments suivis simultanément, messages par seconde à absorber, durée maximale acceptable d'un backtest type.
@@ -289,3 +289,5 @@ Le **niveau de réalisme s'adapte au type de stratégie** (systématique lente, 
 | 17/12/2026 | Plugins internes uniquement ; dépendances externes minimales, tolérées pour les connecteurs. |
 | 17/12/2026 | Windows et Linux en parité complète. |
 | 17/12/2026 | MVP : recherche et backtest. Différenciation : continuité de la recherche au live, et ergonomie. |
+| 21/12/2026 | Premier fournisseur de données historiques : Polygon / Massive. |
+| 21/12/2026 | Historique local de market data en fichiers Parquet, conçu pour migrer plus tard vers une base de données sans toucher au reste de l'application. Une série par fournisseur, dont la provenance est conservée. |
