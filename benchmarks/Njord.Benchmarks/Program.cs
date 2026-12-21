@@ -7,7 +7,8 @@ namespace Njord.Benchmarks;
 /// <summary>
 /// Runs the measures: <c>e2e</c> for the end-to-end measure of the bus between processes (<c>e2e --quick</c> for a
 /// short run), <c>peer</c> for a process of that measure, <c>parquet</c> for the measure of the Parquet library
-/// (<c>parquet --quick</c> for a short run), anything else for BenchmarkDotNet (<c>--filter *</c>).
+/// (<c>parquet --quick</c> for a short run), <c>massive</c> to load real bars of Massive into
+/// a store, anything else for BenchmarkDotNet (<c>--filter *</c>).
 /// </summary>
 internal static class Program
 {
@@ -26,6 +27,11 @@ internal static class Program
         if (args.Length > 0 && args[0] == ParquetCommand.Name)
         {
             return await ParquetCommand.RunAsync(args[1..]);
+        }
+
+        if (args.Length > 0 && args[0] == MassiveCommand.Name)
+        {
+            return await MassiveCommand.RunAsync(args[1..]);
         }
 
         var summaries = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly).Run(args);

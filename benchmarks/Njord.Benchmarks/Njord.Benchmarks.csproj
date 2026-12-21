@@ -12,6 +12,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Infrastructure\Njord.Bus\Njord.Bus.csproj" />
     <ProjectReference Include="..\..\src\Core\Njord.Contracts\Njord.Contracts.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure\Njord.Platform\Njord.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure\Njord.Storage\Njord.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" />
   </ItemGroup>
 
   <ItemGroup>

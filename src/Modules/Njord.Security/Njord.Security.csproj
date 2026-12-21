@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: insertion points of security (NF-08), with default implementations that do nothing
+       (architecture §6.2). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Security</RootNamespace>
+  </PropertyGroup>
+
+</Project>

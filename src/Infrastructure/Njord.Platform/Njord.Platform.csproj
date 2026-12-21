@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Technical layer: operating system services (clock, ...) behind core and business ports. -->
+  <!-- Technical layer: operating system services (clock, secrets file, ...) behind core and business ports. -->
   <PropertyGroup>
     <RootNamespace>Njord.Platform</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
   </ItemGroup>
 
 </Project>
