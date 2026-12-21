@@ -32,11 +32,15 @@ internal static class SolutionProjectCatalog
 
         var references = document.Descendants("ProjectReference").ToList();
         var projectReferences = references
-            .Where(reference => !IsAnalyzer(reference))
+            .Where(reference => !IsAnalyzer(reference) && !IsBuildDependency(reference))
             .Select(ProjectName)
             .ToList();
         var analyzerReferences = references
             .Where(IsAnalyzer)
+            .Select(ProjectName)
+            .ToList();
+        var buildDependencies = references
+            .Where(IsBuildDependency)
             .Select(ProjectName)
             .ToList();
         var packageReferences = document.Descendants("PackageReference")
@@ -49,7 +53,8 @@ internal static class SolutionProjectCatalog
             isLoadedDynamically,
             projectReferences,
             packageReferences,
-            analyzerReferences);
+            analyzerReferences,
+            buildDependencies);
     }
 
     private static bool IsAnalyzer(XElement reference)
@@ -57,6 +62,13 @@ internal static class SolutionProjectCatalog
         var outputItemType = reference.Attribute("OutputItemType")?.Value;
         var referencesAssembly = reference.Attribute("ReferenceOutputAssembly")?.Value;
         return outputItemType == "Analyzer" && referencesAssembly == "false";
+    }
+
+    private static bool IsBuildDependency(XElement reference)
+    {
+        var outputItemType = reference.Attribute("OutputItemType")?.Value;
+        var referencesAssembly = reference.Attribute("ReferenceOutputAssembly")?.Value;
+        return outputItemType != "Analyzer" && referencesAssembly == "false";
     }
 
     private static string ProjectName(XElement reference)

@@ -134,6 +134,7 @@
         "dependencies": {
           "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
+          "Njord.Plugins.Abstractions": "[1.0.0, )",
           "Njord.Security": "[1.0.0, )"
         }
       },
@@ -144,6 +145,9 @@
         }
       },
       "njord.domain": {
+        "type": "Project"
+      },
+      "njord.plugins.abstractions": {
         "type": "Project"
       },
       "njord.security": {

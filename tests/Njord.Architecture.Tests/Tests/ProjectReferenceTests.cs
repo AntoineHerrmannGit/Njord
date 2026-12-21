@@ -50,6 +50,43 @@ public sealed class ProjectReferenceTests
     }
 
     [Fact]
+    public void Solution_projects_depend_at_build_time_only_on_the_plugins_their_host_ships()
+    {
+        // Given
+        var projects = SolutionProjectCatalog.All.ToDictionary(project => project.Name, StringComparer.Ordinal);
+
+        // When
+        var violations = new List<string>();
+        foreach (var source in projects.Values)
+        {
+            foreach (var name in source.BuildDependencies)
+            {
+                var reason = LayerDependencyRules.FindBuildDependencyViolation(source, projects[name]);
+                if (reason is not null)
+                {
+                    violations.Add($"{source.Name} -> {name}: {reason}");
+                }
+            }
+        }
+
+        // Then
+        ViolationAssert.None(violations);
+    }
+
+    [Fact]
+    public void Only_a_host_ships_plugins_and_only_plugins()
+    {
+        // Given
+        var host = Project("Njord.Host", Layer.Host);
+        var connector = Project("Njord.Connector.Vendor", Layer.Technical, isLoadedDynamically: true);
+
+        // When / Then
+        Assert.Null(LayerDependencyRules.FindBuildDependencyViolation(host, connector));
+        Assert.NotNull(LayerDependencyRules.FindBuildDependencyViolation(host, Project("Njord.Storage", Layer.Technical)));
+        Assert.NotNull(LayerDependencyRules.FindBuildDependencyViolation(Project("Njord.Storage", Layer.Technical), connector));
+    }
+
+    [Fact]
     public void Build_tool_referenced_as_an_assembly_is_rejected()
     {
         // Given
@@ -126,5 +163,5 @@ public sealed class ProjectReferenceTests
 
     private static SolutionProject Project(string name, Layer layer, bool isLoadedDynamically = false)
 
-        => new(name, layer, isLoadedDynamically, [], [], []);
+        => new(name, layer, isLoadedDynamically, [], [], [], []);
 }

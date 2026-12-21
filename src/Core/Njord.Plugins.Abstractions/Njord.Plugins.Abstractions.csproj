@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Application contracts: what a plugin or connector sees of the process that loads it (architecture §12). No
+       package and no business type: the extension ports themselves stay in their modules. -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Plugins.Abstractions</RootNamespace>
+  </PropertyGroup>
+
+</Project>

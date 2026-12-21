@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Technical layer: finds the plugins and connectors of a process and loads each in its own AssemblyLoadContext
+       (architecture §12, ADR-011). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Plugins</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Plugins.Abstractions\Njord.Plugins.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

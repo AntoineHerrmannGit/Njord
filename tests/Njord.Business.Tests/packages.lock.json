@@ -394,6 +394,7 @@
         "dependencies": {
           "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
+          "Njord.Plugins.Abstractions": "[1.0.0, )",
           "Njord.Security": "[1.0.0, )"
         }
       },
@@ -425,8 +426,13 @@
           "Microsoft.Extensions.Hosting": "[10.0.13, )",
           "Njord.Bus": "[1.0.0, )",
           "Njord.Contracts": "[1.0.0, )",
+          "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
-          "Njord.Platform": "[1.0.0, )"
+          "Njord.Platform": "[1.0.0, )",
+          "Njord.Plugins": "[1.0.0, )",
+          "Njord.Plugins.Abstractions": "[1.0.0, )",
+          "Njord.Security": "[1.0.0, )",
+          "Njord.Storage": "[1.0.0, )"
         }
       },
       "njord.platform": {
@@ -435,6 +441,15 @@
           "Njord.Domain": "[1.0.0, )",
           "Njord.Security": "[1.0.0, )"
         }
+      },
+      "njord.plugins": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Plugins.Abstractions": "[1.0.0, )"
+        }
+      },
+      "njord.plugins.abstractions": {
+        "type": "Project"
       },
       "njord.security": {
         "type": "Project"

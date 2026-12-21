@@ -66,6 +66,22 @@ internal static class LayerDependencyRules
         return target.Layer == Layer.BuildTool ? null : $"only a build tool can be an analyzer ({target.Name})";
     }
 
+    /// <summary>
+    /// Returns why <paramref name="source"/> may not be built after <paramref name="target"/> without referencing it,
+    /// or null if it may: only a host does so, to ship a plugin in its <c>plugins/</c> folder.
+    /// </summary>
+    public static string? FindBuildDependencyViolation(SolutionProject source, SolutionProject target)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        if (source.Layer != Layer.Host)
+        {
+            return "only a host depends on a project at build time without referencing it";
+        }
+
+        return target.IsLoadedDynamically ? null : $"a host ships only plugins and connectors ({target.Name})";
+    }
+
     private static bool IsAllowedBusinessReference(string source, string target)
 
         => _businessReferences.TryGetValue(source, out var targets) && targets.Contains(target, StringComparer.Ordinal);

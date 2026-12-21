@@ -9,7 +9,7 @@ using Njord.Platform.Time;
 
 namespace Njord.Host;
 
-/// <summary>Composes the Host process: configuration, clock, contracts and the router of the bus.</summary>
+/// <summary>Composes the Host process: configuration, clock, contracts, the router of the bus and the market data history.</summary>
 public static class HostComposition
 {
     /// <summary>The contracts of the installation: every process must declare exactly these to join the bus.</summary>
@@ -36,6 +36,7 @@ public static class HostComposition
         });
         builder.Services.AddSingleton<IBusConnector>(services => services.GetRequiredService<SocketBusRouter>().LocalConnector);
         builder.Services.AddHostedService<BusRouterService>();
+        HistoryComposition.AddMarketDataHistory(builder);
         return builder;
     }
 

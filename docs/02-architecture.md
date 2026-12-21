@@ -201,7 +201,7 @@ Objectif : **aucune dépendance croisée entre le métier et la technique**. Le 
 | **Noyau** | `Njord.Domain` | rien |
 | **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Risk`, `Monitoring`, `Security` | Noyau, autres modules métier (ports uniquement) |
 | **Contrats d'application** | `Njord.Serialization`, `Njord.Contracts`, `Njord.Plugins.Abstractions` | Noyau, autres contrats d'application |
-| **Technique** | `Njord.Bus`, `Njord.Storage`, `Njord.Platform`, `Njord.Scripting`, `Njord.Connector.*` | Noyau, contrats, ports du métier, autres projets techniques |
+| **Technique** | `Njord.Bus`, `Njord.Storage`, `Njord.Platform`, `Njord.Plugins`, `Njord.Scripting`, `Njord.Connector.*` | Noyau, contrats, ports du métier, autres projets techniques |
 | **Présentation** | `Njord.Ui.Core`, `Njord.Ui.Controls`, `Njord.Plugin.*` | Noyau, contrats, technique, bibliothèques métier pures (`Analytics`) |
 | **Hosts** | `Njord.App`, `Njord.Host`, `Njord.Live`, `Njord.Worker` | tout, pour composer ; jamais référencés |
 | **Outils de build** (`src/Build`) | `Njord.Serialization.Generators` | rien ; référencés uniquement comme analyseurs (exécutés à la compilation, jamais livrés) |
@@ -381,7 +381,22 @@ Le graphe de briques est **traduit en code C# lisible**, puis compilé comme tou
 | Backends de stockage | Host, Workers | Disque local, NAS |
 | Modèles (pricing, remplissage, coûts, optimiseurs) | Tous | Heston, modèle de file d'attente |
 
-- Les contrats d'extension sont regroupés dans `Njord.Plugins.Abstractions`.
+- `Njord.Plugins.Abstractions` ne porte que ce qu'un plugin voit du processus, sans paquet ni type métier (couche des contrats d'application) : ses réglages (`IPluginSettings`, la section `Njord:Plugins:<id>` de la configuration). Les ports qu'implémente une extension restent dans leurs modules (`IHistoricalDataProvider` dans `Njord.Data`).
+
+### 12.1 Chargement (décision du 21/12/2026)
+
+- **Dossier.** `plugins/` à côté de l'exécutable du processus (configurable, `Njord:PluginsFolder`), un sous-dossier par plugin : son assembly, son `deps.json`, ses dépendances privées et son manifeste `plugin.json`.
+- **Manifeste.** `id` (aussi le nom de sa section de configuration), `version`, `assembly` (fichier du dossier), `processes` (par exemple `["Host"]`), `extensions` : les noms complets des types que le processus crée. Exemple :
+
+```json
+{ "id": "massive", "version": "0.1.0", "assembly": "Njord.Connector.Massive.dll",
+  "processes": [ "Host" ], "extensions": [ "Njord.Connector.Massive.MassiveHistoricalDataProvider" ] }
+```
+
+- **Contexte.** `Njord.Plugins` charge chaque plugin dans son `AssemblyLoadContext`. Un assembly que le processus possède déjà (domaine, modules, contrats) est partagé avec lui, pour que le plugin implémente les ports mêmes du processus ; tout autre dépendance est chargée depuis le dossier du plugin et y reste confinée.
+- **Création.** Le processus crée chaque extension par injection de constructeur, avec les réglages du plugin en plus de ses services. Une extension qui n'implémente aucun port du processus est ignorée ; un plugin illisible, ou une extension qui ne peut être créée (réglage invalide), est écarté et journalisé, et les autres fonctionnent.
+- **Livraison.** Un host ne référence jamais un plugin : il en dépend seulement à la compilation (`ProjectReference` avec `ReferenceOutputAssembly="false"` et `ShipAsPlugin="true"`), et `build/ShipPlugins.targets` copie la sortie du plugin dans `plugins/<projet>/`. Les tests d'architecture n'autorisent cette dépendance qu'à un host, et seulement vers un plugin ou un connecteur.
+- **Premier plugin.** Le Host charge `Njord.Connector.Massive`. Il compose l'historique (§7.1) : store Parquet dans le dossier de données (`Njord:Data:Folder`, par défaut `Njord/data` dans le dossier local de l'utilisateur), fichier de secrets (`Njord:Data:SecretsFile`, par défaut `Njord/secrets.json` dans son dossier itinérant), table des tickers (`Njord:Data:ProviderCodes`) et fournisseurs des plugins. Rien n'est créé sur le disque avant le premier besoin.
 
 ---
 

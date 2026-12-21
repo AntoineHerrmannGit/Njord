@@ -12,6 +12,7 @@
   <Folder Name="/src/Core/">
     <Project Path="src/Core/Njord.Contracts/Njord.Contracts.csproj" />
     <Project Path="src/Core/Njord.Domain/Njord.Domain.csproj" />
+    <Project Path="src/Core/Njord.Plugins.Abstractions/Njord.Plugins.Abstractions.csproj" />
     <Project Path="src/Core/Njord.Serialization/Njord.Serialization.csproj" />
   </Folder>
   <Folder Name="/src/Modules/">
@@ -22,6 +23,7 @@
   <Folder Name="/src/Infrastructure/">
     <Project Path="src/Infrastructure/Njord.Bus/Njord.Bus.csproj" />
     <Project Path="src/Infrastructure/Njord.Platform/Njord.Platform.csproj" />
+    <Project Path="src/Infrastructure/Njord.Plugins/Njord.Plugins.csproj" />
     <Project Path="src/Infrastructure/Njord.Storage/Njord.Storage.csproj" />
   </Folder>
   <Folder Name="/src/Hosts/">
@@ -45,6 +47,7 @@
     <Project Path="tests/Njord.Engine.Tests/Njord.Engine.Tests.csproj" />
     <Project Path="tests/Njord.Host.Tests/Njord.Host.Tests.csproj" />
     <Project Path="tests/Njord.Platform.Tests/Njord.Platform.Tests.csproj" />
+    <Project Path="tests/Njord.Plugins.Tests/Njord.Plugins.Tests.csproj" />
     <Project Path="tests/Njord.Serialization.Generators.Tests/Njord.Serialization.Generators.Tests.csproj" />
     <Project Path="tests/Njord.Serialization.Tests/Njord.Serialization.Tests.csproj" />
     <Project Path="tests/Njord.Storage.Tests/Njord.Storage.Tests.csproj" />

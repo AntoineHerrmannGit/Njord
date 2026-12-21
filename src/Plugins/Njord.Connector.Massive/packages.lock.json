@@ -11,6 +11,9 @@
       "njord.domain": {
         "type": "Project"
       },
+      "njord.plugins.abstractions": {
+        "type": "Project"
+      },
       "njord.security": {
         "type": "Project"
       }

@@ -7,10 +7,12 @@ namespace Njord.Architecture.Tests.Projects;
 /// <param name="ProjectReferences">Names of the projects referenced as assemblies.</param>
 /// <param name="PackageReferences">Names of the referenced NuGet packages.</param>
 /// <param name="AnalyzerReferences">Names of the projects referenced as analyzers or source generators, run at build time only.</param>
+/// <param name="BuildDependencies">Names of the projects built first but never referenced as assemblies: the plugins a host ships.</param>
 internal sealed record SolutionProject(
     string Name,
     Layer Layer,
     bool IsLoadedDynamically,
     IReadOnlyList<string> ProjectReferences,
     IReadOnlyList<string> PackageReferences,
-    IReadOnlyList<string> AnalyzerReferences);
+    IReadOnlyList<string> AnalyzerReferences,
+    IReadOnlyList<string> BuildDependencies);

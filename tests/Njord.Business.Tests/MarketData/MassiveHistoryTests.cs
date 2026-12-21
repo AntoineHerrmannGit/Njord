@@ -6,6 +6,7 @@ using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Numerics;
 using Njord.Domain.Time;
+using Njord.Plugins.Abstractions;
 
 namespace Njord.Business.Tests.MarketData;
 
@@ -30,7 +31,7 @@ public sealed class MassiveHistoryTests : IDisposable
     {
         _http = new HttpClient(_stub);
         var codes = new FixedProviderCodes([new ProviderCode(_massive, _apple, "AAPL")]);
-        var massive = new MassiveHistoricalDataProvider(_http, MassiveOptions.FreePlan, _keys, codes, _clock);
+        var massive = new MassiveHistoricalDataProvider(_http, new PluginSettings("massive", []), _keys, codes, _clock);
         _history = new HistoricalDataService(new InMemoryMarketDataStore(), [massive], new NoMarketDataCache(), _clock);
     }
 
