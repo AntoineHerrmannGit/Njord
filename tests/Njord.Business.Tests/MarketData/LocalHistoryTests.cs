@@ -1,5 +1,7 @@
+using Njord.Composition;
 using Njord.Data.Caching;
 using Njord.Data.History;
+using Njord.Data.Sources;
 using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Numerics;
@@ -26,7 +28,7 @@ public sealed class LocalHistoryTests
     public LocalHistoryTests()
     {
         _vendor = new PayingProvider(_clock, _polygon);
-        _history = new HistoricalDataService(new InMemoryMarketDataStore(), [_vendor], new NoMarketDataCache(), _clock);
+        _history = new HistoricalDataService(new InMemoryMarketDataStore(), new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([_vendor]), new NoMarketDataCache(), _clock);
     }
 
     [Fact]

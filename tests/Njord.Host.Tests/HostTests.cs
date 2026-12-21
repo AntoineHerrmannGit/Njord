@@ -94,7 +94,7 @@ public sealed class HostTests : IAsyncDisposable
     {
         // Given a Host whose configuration only changes the delay after which a process is dead
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:DeadAfter", "00:02:00")]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:DeadAfter", "00:02:00")]);
         using var host = builder.Build();
 
         // When
@@ -111,7 +111,7 @@ public sealed class HostTests : IAsyncDisposable
     {
         // Given a Host whose configuration only bounds the queues to 5 000 messages
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:MaximumQueueMessages", "5000")]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:MaximumQueueMessages", "5000")]);
         using var host = builder.Build();
 
         // When
@@ -127,7 +127,7 @@ public sealed class HostTests : IAsyncDisposable
     {
         // Given a Host whose configuration only keeps quotes two minutes
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:ReplayMaximumAge", "00:02:00")]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:ReplayMaximumAge", "00:02:00")]);
         using var host = builder.Build();
 
         // When
@@ -145,8 +145,8 @@ public sealed class HostTests : IAsyncDisposable
         // Given a Host whose processes would be dead before two heartbeats
         var builder = HostComposition.CreateBuilder([]);
         builder.Configuration.AddInMemoryCollection([
-            new KeyValuePair<string, string?>($"{BusOptions.Section}:SocketPath", _socketPath),
-            new KeyValuePair<string, string?>($"{BusOptions.Section}:DeadAfter", "00:00:06")]);
+            new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath),
+            new KeyValuePair<string, string?>($"{HostComposition.BusSection}:DeadAfter", "00:00:06")]);
         using var host = builder.Build();
 
         // Then
@@ -193,7 +193,7 @@ public sealed class HostTests : IAsyncDisposable
     private IHost CreateHost()
     {
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:SocketPath", _socketPath)]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath)]);
         var host = builder.Build();
         _hosts.Add(host);
         return host;

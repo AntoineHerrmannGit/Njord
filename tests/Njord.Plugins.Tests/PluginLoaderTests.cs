@@ -1,5 +1,5 @@
 using System.Runtime.Loader;
-using Njord.Data.Sources;
+using Njord.Plugins.Abstractions;
 
 namespace Njord.Plugins.Tests;
 
@@ -7,7 +7,7 @@ public sealed class PluginLoaderTests : IDisposable
 {
     private const string ValidManifest = """
         { "id": "ID", "version": "0.1.0", "assembly": "Njord.Connector.Massive.dll", "processes": ["Host"],
-          "extensions": ["Njord.Connector.Massive.MassiveHistoricalDataProvider"] }
+          "registration": "Njord.Connector.Massive.MassivePluginRegistration" }
         """;
 
     private readonly PluginFolder _plugins = new();
@@ -16,7 +16,7 @@ public sealed class PluginLoaderTests : IDisposable
         => _plugins.Dispose();
 
     [Fact]
-    public void Plugin_loads_in_its_own_context_and_implements_the_port_of_the_process()
+    public void Plugin_loads_in_its_own_context_and_registers_through_the_contract_of_the_process()
     {
         _plugins.AddMassive("massive");
 
@@ -25,9 +25,8 @@ public sealed class PluginLoaderTests : IDisposable
         var plugin = Assert.Single(report.Loaded);
         Assert.Empty(report.Failures);
         Assert.Equal("massive", plugin.Manifest.Id);
-        var extension = Assert.Single(plugin.Extensions);
-        Assert.Equal("plugin:massive", AssemblyLoadContext.GetLoadContext(extension.Assembly)!.Name);
-        Assert.True(typeof(IHistoricalDataProvider).IsAssignableFrom(extension));
+        Assert.Equal("plugin:massive", AssemblyLoadContext.GetLoadContext(plugin.Registration.Assembly)!.Name);
+        Assert.True(typeof(IPluginRegistration).IsAssignableFrom(plugin.Registration));
     }
 
     [Fact]
@@ -53,10 +52,11 @@ public sealed class PluginLoaderTests : IDisposable
     [Theory]
     [InlineData("not json")]
     [InlineData("""{ "id": "broken", "version": "1", "assembly": "Njord.Connector.Massive.dll", "processes": ["Host"] }""")]
-    [InlineData("""{ "id": "broken", "version": "1", "assembly": "Missing.dll", "processes": ["Host"], "extensions": ["X"] }""")]
-    [InlineData("""{ "id": "broken", "version": "1", "assembly": "../Njord.Connector.Massive.dll", "processes": ["Host"], "extensions": ["X"] }""")]
-    [InlineData("""{ "id": "broken", "version": "1", "assembly": "Njord.Connector.Massive.dll", "processes": ["Host"], "extensions": ["Njord.Connector.Massive.Unknown"] }""")]
-    [InlineData("""{ "id": "broken", "version": "1", "assembly": "Njord.Connector.Massive.dll", "processes": ["Host"], "extensions": ["Njord.Connector.Massive.CallPacer"] }""")]
+    [InlineData("""{ "id": "broken", "version": "1", "assembly": "Missing.dll", "processes": ["Host"], "registration": "X" }""")]
+    [InlineData("""{ "id": "broken", "version": "1", "assembly": "../Njord.Connector.Massive.dll", "processes": ["Host"], "registration": "X" }""")]
+    [InlineData("""{ "id": "broken", "version": "1", "assembly": "Njord.Connector.Massive.dll", "processes": ["Host"], "registration": "Njord.Connector.Massive.Unknown" }""")]
+    [InlineData("""{ "id": "broken", "version": "1", "assembly": "Njord.Connector.Massive.dll", "processes": ["Host"], "registration": "Njord.Connector.Massive.CallPacer" }""")]
+    [InlineData("""{ "id": "broken", "version": "1", "assembly": "Njord.Connector.Massive.dll", "processes": ["Host"], "registration": "Njord.Connector.Massive.MassiveHistoricalDataProvider" }""")]
     public void Broken_plugin_is_reported_and_the_others_load(string manifest)
     {
         _plugins.AddMassive("a-massive");

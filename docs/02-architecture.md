@@ -199,8 +199,8 @@ Objectif : **aucune dépendance croisée entre le métier et la technique**. Le 
 | Couche | Projets | Peut référencer |
 |---|---|---|
 | **Noyau** | `Njord.Domain` | rien |
-| **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Risk`, `Monitoring`, `Security` | Noyau, autres modules métier (ports uniquement) |
-| **Contrats d'application** | `Njord.Serialization`, `Njord.Contracts`, `Njord.Plugins.Abstractions` | Noyau, autres contrats d'application |
+| **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Risk`, `Monitoring`, `Security` | Noyau, `Njord.Composition`, autres modules métier (ports uniquement) |
+| **Contrats d'application** | `Njord.Serialization`, `Njord.Contracts`, `Njord.Plugins.Abstractions`, `Njord.Composition` | Noyau, autres contrats d'application |
 | **Technique** | `Njord.Bus`, `Njord.Storage`, `Njord.Platform`, `Njord.Plugins`, `Njord.Scripting`, `Njord.Connector.*` | Noyau, contrats, ports du métier, autres projets techniques |
 | **Présentation** | `Njord.Ui.Core`, `Njord.Ui.Controls`, `Njord.Plugin.*` | Noyau, contrats, technique, bibliothèques métier pures (`Analytics`) |
 | **Hosts** | `Njord.App`, `Njord.Host`, `Njord.Live`, `Njord.Worker` | tout, pour composer ; jamais référencés |
@@ -225,6 +225,8 @@ Règles :
 - Plugins et connecteurs sont **chargés dynamiquement** : aucun host ne les référence à la compilation.
 - La présentation ne parle au métier que par le bus (`Contracts`), à l'exception des bibliothèques pures sans état (`Analytics`, pour les indicateurs incrémentaux).
 - Seul l'assemblage au démarrage (composition root de chaque processus) connaît les implémentations concrètes.
+- **Composition (`ADR-023`, décision du 21/12/2026).** Chaque projet enregistre ses propres services dans une classe d'extension, `<Projet>ServiceCollectionExtensions` (par exemple `AddMarketDataHistory`, `AddParquetMarketDataStore`), et lit lui-même sa section de configuration. Le host ne fait qu'appeler ces extensions dans sa classe `*Composition`. Seules ces classes touchent au conteneur ; aucun autre code ne reçoit `IServiceProvider`, ne résout un service ni n'en crée par le conteneur. Plusieurs services d'un même port se distinguent par une clé (`IKeyedService<TKey>`) et ne s'injectent jamais en liste : le consommateur reçoit une `IServiceFactory<TKey, TService>` (`Njord.Composition`), qui donne le service d'une clé. Le conteneur est validé à sa construction, dans tous les environnements : un service manquant arrête le processus au démarrage.
+- **Paquets par couche.** Le domaine n'en référence aucun. Les modules métier ne référencent que `Microsoft.Extensions.DependencyInjection.Abstractions` et `Microsoft.Extensions.Options.ConfigurationExtensions`, pour s'enregistrer ; `Njord.Composition` les seules abstractions du conteneur ; `Njord.Plugins.Abstractions` celles du conteneur et de la configuration. Les autres contrats d'application n'en référencent aucun.
 - Ces règles sont vérifiées par des tests d'architecture automatisés (`Njord.Architecture.Tests`).
 
 ---
@@ -383,20 +385,20 @@ Le graphe de briques est **traduit en code C# lisible**, puis compilé comme tou
 | Backends de stockage | Host, Workers | Disque local, NAS |
 | Modèles (pricing, remplissage, coûts, optimiseurs) | Tous | Heston, modèle de file d'attente |
 
-- `Njord.Plugins.Abstractions` ne porte que ce qu'un plugin voit du processus, sans paquet ni type métier (couche des contrats d'application) : ses réglages (`IPluginSettings`, la section `Njord:Plugins:<id>` de la configuration). Les ports qu'implémente une extension restent dans leurs modules (`IHistoricalDataProvider` dans `Njord.Data`).
+- `Njord.Plugins.Abstractions` ne porte que ce qu'un plugin voit du processus, sans type métier (couche des contrats d'application) : son point d'entrée `IPluginRegistration`, qui enregistre ses services avec ses réglages (la section `Njord:Plugins:<id>` de la configuration). Les ports qu'implémente un plugin restent dans leurs modules (`IHistoricalDataProvider` dans `Njord.Data`).
 
 ### 12.1 Chargement (décision du 21/12/2026)
 
 - **Dossier.** `plugins/` à côté de l'exécutable du processus (configurable, `Njord:PluginsFolder`), un sous-dossier par plugin : son assembly, son `deps.json`, ses dépendances privées et son manifeste `plugin.json`.
-- **Manifeste.** `id` (aussi le nom de sa section de configuration), `version`, `assembly` (fichier du dossier), `processes` (par exemple `["Host"]`), `extensions` : les noms complets des types que le processus crée. Exemple :
+- **Manifeste.** `id` (aussi le nom de sa section de configuration), `version`, `assembly` (fichier du dossier), `processes` (par exemple `["Host"]`), `registration` : le nom complet de son `IPluginRegistration`. Exemple :
 
 ```json
 { "id": "massive", "version": "0.1.0", "assembly": "Njord.Connector.Massive.dll",
-  "processes": [ "Host" ], "extensions": [ "Njord.Connector.Massive.MassiveHistoricalDataProvider" ] }
+  "processes": [ "Host" ], "registration": "Njord.Connector.Massive.MassivePluginRegistration" }
 ```
 
 - **Contexte.** `Njord.Plugins` charge chaque plugin dans son `AssemblyLoadContext`. Un assembly que le processus possède déjà (domaine, modules, contrats) est partagé avec lui, pour que le plugin implémente les ports mêmes du processus ; tout autre dépendance est chargée depuis le dossier du plugin et y reste confinée.
-- **Création.** Le processus crée chaque extension par injection de constructeur, avec les réglages du plugin en plus de ses services. Une extension qui n'implémente aucun port du processus est ignorée ; un plugin illisible, ou une extension qui ne peut être créée (réglage invalide), est écarté et journalisé, et les autres fonctionnent.
+- **Enregistrement (`ADR-023`).** Avant de construire son conteneur, le processus charge les plugins (`AddPlugins`, dans `Njord.Plugins`) et crée l'`IPluginRegistration` de chacun, qui enregistre ses services, par exemple ses fournisseurs contre `IHistoricalDataProvider`. Il lit ses réglages tout de suite : un réglage invalide fait échouer l'enregistrement, et le plugin n'enregistre alors rien. Un plugin illisible, ou dont l'enregistrement échoue, est écarté et journalisé ; les autres fonctionnent.
 - **Livraison.** Un host ne référence jamais un plugin : il en dépend seulement à la compilation (`ProjectReference` avec `ReferenceOutputAssembly="false"` et `ShipAsPlugin="true"`), et `build/ShipPlugins.targets` copie la sortie du plugin dans `plugins/<projet>/`. Les tests d'architecture n'autorisent cette dépendance qu'à un host, et seulement vers un plugin ou un connecteur.
 - **Premier plugin.** Le Host charge `Njord.Connector.Massive`. Il compose l'historique (§7.1) : store Parquet dans le dossier de données (`Njord:Data:Folder`, par défaut `Njord/data` dans le dossier local de l'utilisateur), fichier de secrets (`Njord:Data:SecretsFile`, par défaut `Njord/secrets.json` dans son dossier itinérant), table des tickers (`Njord:Data:ProviderCodes`) et fournisseurs des plugins. Rien n'est créé sur le disque avant le premier besoin.
 
@@ -421,7 +423,7 @@ Toute nouvelle dépendance doit être ajoutée à cette liste, avec sa justifica
 
 | Dépendance | Usage | Périmètre | Justification |
 |---|---|---|---|
-| Microsoft.Extensions.* | Hosting, DI, configuration, logging | Tous processus, hors hot path | Socle officiel de .NET |
+| Microsoft.Extensions.* | Hosting, DI, configuration, logging | Tous processus, hors hot path ; dans le métier et les contrats d'application, seulement les abstractions qui servent à s'enregistrer (§6.3) | Socle officiel de .NET |
 | Microsoft.CodeAnalysis (Roslyn) | Compilation et analyse des stratégies | `Njord.Scripting` uniquement | Seul compilateur C# |
 | Microsoft.CodeAnalysis.CSharp (Roslyn) | Analyse syntaxique des sources par les tests d'architecture | `Njord.Architecture.Tests` uniquement | Jamais livré |
 | Avalonia | Interface | UI | Parité Windows/Linux |
@@ -449,7 +451,8 @@ Njord/
 │   │   ├── Njord.Domain/
 │   │   ├── Njord.Serialization/       sérialiseur binaire générique du bus, indépendant des messages
 │   │   ├── Njord.Contracts/
-│   │   └── Njord.Plugins.Abstractions/
+│   │   ├── Njord.Plugins.Abstractions/
+│   │   └── Njord.Composition/         factory de services par clé, partagée par tous les projets
 │   ├── Build/
 │   │   └── Njord.Serialization.Generators/   générateur Roslyn des sérialiseurs du bus
 │   ├── Modules/
@@ -532,6 +535,7 @@ Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-prat
 | ADR-020 | Topologie : **UI, Host, Live (hot path dédié), Workers à la demande**. | Un processus par service ; Host contenant le live. |
 | ADR-021 | Éditeur visuel par **génération de code C#**. | Graphe interprété. |
 | ADR-022 | Compilation Roslyn sortie du métier dans un projet technique **`Njord.Scripting`** ; couches métier / technique sans dépendance croisée (§6.3). | Roslyn dans `Njord.Strategy`. |
+| ADR-023 | **Composition par projet** : chaque projet enregistre ses services et lit sa configuration dans sa classe d'extension ; une factory par clé à la place des listes de services ; les plugins s'enregistrent eux-mêmes ; conteneur validé au démarrage (§6.3, §12.1). | Composition entière dans les hosts ; `IEnumerable<T>` injecté ; extensions créées par le host avec `IServiceProvider`. |
 
 ---
 

@@ -27,10 +27,9 @@ internal static class PluginManifestReader
             || string.IsNullOrWhiteSpace(manifest.Version)
             || string.IsNullOrWhiteSpace(manifest.Assembly)
             || manifest.Processes is null
-            || manifest.Extensions is null
-            || manifest.Extensions.Count == 0)
+            || string.IsNullOrWhiteSpace(manifest.Registration))
         {
-            throw new InvalidDataException($"{path} lacks an id, a version, an assembly, processes or extensions.");
+            throw new InvalidDataException($"{path} lacks an id, a version, an assembly, processes or a registration.");
         }
 
         if (Path.GetFileName(manifest.Assembly) != manifest.Assembly)

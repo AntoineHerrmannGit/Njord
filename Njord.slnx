@@ -10,6 +10,7 @@
   </Folder>
   <Folder Name="/src/" />
   <Folder Name="/src/Core/">
+    <Project Path="src/Core/Njord.Composition/Njord.Composition.csproj" />
     <Project Path="src/Core/Njord.Contracts/Njord.Contracts.csproj" />
     <Project Path="src/Core/Njord.Domain/Njord.Domain.csproj" />
     <Project Path="src/Core/Njord.Plugins.Abstractions/Njord.Plugins.Abstractions.csproj" />
@@ -40,6 +41,7 @@
     <Project Path="tests/Njord.Architecture.Tests/Njord.Architecture.Tests.csproj" />
     <Project Path="tests/Njord.Bus.Tests/Njord.Bus.Tests.csproj" />
     <Project Path="tests/Njord.Business.Tests/Njord.Business.Tests.csproj" />
+    <Project Path="tests/Njord.Composition.Tests/Njord.Composition.Tests.csproj" />
     <Project Path="tests/Njord.Connector.Massive.Tests/Njord.Connector.Massive.Tests.csproj" />
     <Project Path="tests/Njord.Contracts.Tests/Njord.Contracts.Tests.csproj" />
     <Project Path="tests/Njord.Data.Tests/Njord.Data.Tests.csproj" />

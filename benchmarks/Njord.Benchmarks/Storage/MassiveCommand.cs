@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using Njord.Composition;
 using Njord.Connector.Massive;
 using Njord.Data.Caching;
 using Njord.Data.History;
@@ -48,7 +49,7 @@ internal static class MassiveCommand
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         var massive = new MassiveHistoricalDataProvider(http, options, new FileSecretProvider(secretsPath), codes, clock);
         var history = new HistoricalDataService(
-            new ParquetMarketDataStore(new LocalDiskBackend(storeFolder)), [massive], new NoMarketDataCache(), clock);
+            new ParquetMarketDataStore(new LocalDiskBackend(storeFolder)), new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([massive]), new NoMarketDataCache(), clock);
 
         var watch = Stopwatch.StartNew();
         var result = await history.GetAsync<Bar>(series, DayRange.StartOf(days.First), DayRange.StartOf(days.Last.AddDays(1)), CancellationToken.None);

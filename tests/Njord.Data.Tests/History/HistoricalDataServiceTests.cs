@@ -1,3 +1,4 @@
+using Njord.Composition;
 using Njord.Data.Caching;
 using Njord.Data.History;
 using Njord.Data.Sources;
@@ -22,7 +23,7 @@ public sealed class HistoricalDataServiceTests
     public HistoricalDataServiceTests()
     {
         _provider = new FakeHistoricalDataProvider(_clock, Polygon, _settlingDelay);
-        _service = new HistoricalDataService(_store, [_provider], new NoMarketDataCache(), _clock);
+        _service = new HistoricalDataService(_store, new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([_provider]), new NoMarketDataCache(), _clock);
     }
 
     #region Downloading missing days
@@ -158,7 +159,7 @@ public sealed class HistoricalDataServiceTests
     {
         var twin = new FakeHistoricalDataProvider(_clock, Polygon, _settlingDelay);
 
-        Assert.Throws<ArgumentException>(() => new HistoricalDataService(_store, [_provider, twin], new NoMarketDataCache(), _clock));
+        Assert.Throws<ArgumentException>(() => new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([_provider, twin]));
     }
 
     #endregion
@@ -288,7 +289,7 @@ public sealed class HistoricalDataServiceTests
     public async Task Complete_days_are_read_once_then_served_by_the_cache()
     {
         var cache = new DictionaryMarketDataCache();
-        var service = new HistoricalDataService(_store, [_provider], cache, _clock);
+        var service = new HistoricalDataService(_store, new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([_provider]), cache, _clock);
         var friday = Monday.AddDays(4);
         _provider.Publish(Monday, Trades(Monday, 2));
 

@@ -95,8 +95,8 @@ public sealed class MissedQuotesTests : IAsyncDisposable
     {
         var builder = HostComposition.CreateBuilder([]);
         builder.Configuration.AddInMemoryCollection([
-            new KeyValuePair<string, string?>($"{BusOptions.Section}:SocketPath", _socketPath),
-            new KeyValuePair<string, string?>($"{BusOptions.Section}:ReplayMaximumEventsPerTopic", replayEventsPerTopic.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
+            new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath),
+            new KeyValuePair<string, string?>($"{HostComposition.BusSection}:ReplayMaximumEventsPerTopic", replayEventsPerTopic.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
         _host = builder.Build();
         await _host.StartAsync(TestContext.Current.CancellationToken);
         _link = new CuttableLink(_socketPath);

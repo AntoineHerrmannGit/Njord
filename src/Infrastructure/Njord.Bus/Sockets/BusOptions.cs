@@ -1,14 +1,10 @@
 using Njord.Bus.Routing;
-using Njord.Bus.Sockets;
 
-namespace Njord.Host;
+namespace Njord.Bus.Sockets;
 
 /// <summary>Settings of the bus router, section <c>Njord:Bus</c> of the configuration.</summary>
 public sealed class BusOptions
 {
-    /// <summary>Name of the configuration section.</summary>
-    public const string Section = "Njord:Bus";
-
     /// <summary>Path of the socket of the router; empty for the default path (<c>BusSocketPath.Default</c>).</summary>
     public string? SocketPath { get; set; }
 
@@ -38,6 +34,17 @@ public sealed class BusOptions
 
     /// <summary>Oldest event the router keeps for replay; empty for the default.</summary>
     public TimeSpan? ReplayMaximumAge { get; set; }
+
+    /// <summary>The path of the socket, the default filled in.</summary>
+    public string SocketPathOrDefault()
+    {
+        if (string.IsNullOrWhiteSpace(SocketPath))
+        {
+            return BusSocketPath.Default;
+        }
+
+        return SocketPath;
+    }
 
     /// <summary>The settings of the router, defaults filled in for what is not configured.</summary>
     public SocketBusSettings ToSettings()

@@ -6,7 +6,6 @@ using Njord.Data.Sources;
 using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
-using Njord.Plugins.Abstractions;
 using Njord.Security.Secrets;
 
 namespace Njord.Connector.Massive;
@@ -30,22 +29,10 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
     private readonly Uri _baseAddress;
 
     /// <summary>
-    /// Creates the connector as a plugin, from its settings (section <c>Njord:Plugins:massive</c>);
+    /// Creates the connector with its options, read from its settings by <see cref="MassivePluginRegistration"/>;
     /// <paramref name="http"/> is owned by the process.
     /// </summary>
-    /// <exception cref="ArgumentException">A setting is malformed.</exception>
     public MassiveHistoricalDataProvider(
-        HttpClient http,
-        IPluginSettings settings,
-        ISecretProvider secrets,
-        IProviderCodes codes,
-        IClock clock)
-        : this(http, MassiveSettings.Read(settings), secrets, codes, clock)
-    {
-    }
-
-    /// <summary>Creates the connector with its options; <paramref name="http"/> is owned by the caller.</summary>
-    internal MassiveHistoricalDataProvider(
         HttpClient http,
         MassiveOptions options,
         ISecretProvider secrets,

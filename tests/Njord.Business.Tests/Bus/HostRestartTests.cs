@@ -111,7 +111,7 @@ public sealed class HostRestartTests : IAsyncDisposable
     private async Task<IHost> StartHostAsync()
     {
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{BusOptions.Section}:SocketPath", _socketPath)]);
+        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath)]);
         var host = builder.Build();
         _hosts.Add(host);
         await host.StartAsync(TestContext.Current.CancellationToken);

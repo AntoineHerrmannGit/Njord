@@ -144,7 +144,11 @@ Configuration commune dans `Directory.Build.props`, à la racine. *(bloquant)*
 - **Interfaces aux frontières** : ports entre modules, accès aux I/O (disque, réseau, bus), horloge, systèmes externes, points d'extension (plugins, modèles).
 - Une interface est aussi justifiée quand il faut **substituer une dépendance dans un test** (comportement non déterministe, coûteux ou externe).
 - Pas d'interface « par principe » pour une classe interne à implémentation unique, testable telle quelle.
-- **Injection par constructeur uniquement.** Pas de *service locator* (`IServiceProvider` résolu dans le code métier), pas d'état statique mutable, pas de singleton maison.
+- **Injection par constructeur uniquement**, des services eux-mêmes, par leur interface quand ils en ont une. Pas de *service locator* : aucun code ne reçoit `IServiceProvider`, ne résout un service ni n'en crée par le conteneur, hors des classes de composition. Pas d'état statique mutable, pas de singleton maison.
+- **Chaque projet enregistre ses services** dans une classe d'extension `<Projet>ServiceCollectionExtensions`, qui lit aussi sa propre section de configuration (`AddMarketDataHistory(section)`). Le host se contente de les appeler dans sa classe `*Composition`. Un plugin s'enregistre par son `IPluginRegistration`. Ces classes sont les seules à toucher au conteneur.
+- **Plusieurs services d'un même port** ne s'injectent jamais en `IEnumerable<T>` : ils implémentent `IKeyedService<TKey>`, et le consommateur reçoit une `IServiceFactory<TKey, TService>` qui donne le service d'une clé (`AddKeyedServiceFactory`).
+- **Un constructeur ne fait rien d'autre qu'assigner et valider** : ni disque, ni réseau, ni thread. Sinon le conteneur ne peut pas construire le graphe sans effet de bord.
+- **Le conteneur est validé à sa construction** (`ValidateOnBuild`, `ValidateScopes`), dans tous les environnements, et un test construit tout le graphe de chaque host.
 - **Composition plutôt qu'héritage.**
 - Seul le composition root de chaque host connaît les implémentations concrètes (voir architecture §6.3).
 
@@ -365,6 +369,7 @@ public void Order_exceeding_max_position_is_rejected()
 | 18/12/2026 | Trunk-based, branches courtes, pull requests, Conventional Commits. |
 | 18/12/2026 | CI Windows + Linux, tests d'architecture, benchmarks de non-régression, revue de code. |
 | 18/12/2026 | Interfaces aux frontières et pour la substitution en test ; injection par constructeur ; pas de service locator ; aucun type imbriqué. |
+| 21/12/2026 | Composition par projet : une classe d'extension par projet, qui lit sa section de configuration ; factory par clé à la place des listes de services ; plugins enregistrés par leur `IPluginRegistration` ; `IServiceProvider` réservé aux classes de composition ; conteneur validé au démarrage (architecture `ADR-023`). |
 | 18/12/2026 | Central Package Management, versions épinglées. |
 | 18/12/2026 | `CLAUDE.md` du projet ; tests locaux avant PR ; relecture humaine du code généré. |
 | 18/12/2026 | Régions business pour la lisibilité : membres regroupés par capacité métier, régions techniques interdites, pas d'imbrication, pas de régions dans les petits types. |

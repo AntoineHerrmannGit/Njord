@@ -1,9 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Application contracts: what a plugin or connector sees of the process that loads it (architecture §12). No
-       package and no business type: the extension ports themselves stay in their modules. -->
+  <!-- Application contracts: what a plugin or connector sees of the process that loads it (architecture §12): the entry
+       point through which it registers its services. No business type: the extension ports themselves stay in their
+       modules. Only the abstractions of the container and of the configuration, shared with the process. -->
   <PropertyGroup>
     <RootNamespace>Njord.Plugins.Abstractions</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
 
 </Project>

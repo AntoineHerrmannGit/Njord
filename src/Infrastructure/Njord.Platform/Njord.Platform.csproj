@@ -10,4 +10,9 @@
     <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
   </ItemGroup>
 
+  <!-- Registration of its services, bound to its configuration section (docs/03-bonnes-pratiques.md §5.1). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+  </ItemGroup>
+
 </Project>

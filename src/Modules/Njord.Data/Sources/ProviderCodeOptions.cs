@@ -1,4 +1,4 @@
-namespace Njord.Host;
+namespace Njord.Data.Sources;
 
 /// <summary>The code of an instrument at a source, an entry of <c>Njord:Data:ProviderCodes</c>.</summary>
 public sealed class ProviderCodeOptions

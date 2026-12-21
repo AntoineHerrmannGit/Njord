@@ -1,5 +1,7 @@
+using Njord.Composition;
 using Njord.Data.Caching;
 using Njord.Data.History;
+using Njord.Data.Sources;
 using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Numerics;
@@ -63,7 +65,7 @@ public sealed class HistoryOnDiskTests : IDisposable
     }
 
     private HistoricalDataService StartApplication()
-        => new(new ParquetMarketDataStore(new LocalDiskBackend(_dataFolder)), [_vendor], new NoMarketDataCache(), _clock);
+        => new(new ParquetMarketDataStore(new LocalDiskBackend(_dataFolder)), new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([_vendor]), new NoMarketDataCache(), _clock);
 
     private static Trade[] AppleTrades(DateOnly day)
     {
