@@ -8,6 +8,7 @@ Pre-trade trading desk desktop application in C# (.NET 10, Avalonia, Windows + L
 - `docs/02-architecture.md` — processes, layers, modules, ADRs. `docs/diagrams/` — Graphviz DOT diagrams.
 - `docs/03-bonnes-pratiques.md` — coding rules. **Read it before writing code.**
 - `docs/04-protocole-bus.md` — binary format of the bus messages (serializer, generator rules, type identifiers).
+- `docs/05-format-market-data.md` — Parquet schema of the market data files (columns, metadata, evolution rules, library).
 
 ## Rules that matter most
 

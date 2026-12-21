@@ -20,5 +20,7 @@
   <ItemGroup>
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <!-- Parquet library of the market data store, chosen on measure (docs/05-format-market-data.md §6). -->
+    <PackageVersion Include="ParquetSharp" Version="26.0.0" />
   </ItemGroup>
 </Project>

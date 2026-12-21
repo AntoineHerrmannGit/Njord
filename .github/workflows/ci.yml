@@ -55,6 +55,9 @@ jobs:
       - name: End-to-end measure smoke run
         run: dotnet benchmarks/Njord.Benchmarks/bin/Release/net10.0/Njord.Benchmarks.dll e2e --quick
 
+      - name: Parquet measure smoke run
+        run: dotnet benchmarks/Njord.Benchmarks/bin/Release/net10.0/Njord.Benchmarks.dll parquet --quick
+
       # dotnet format analyses the Debug configuration: the source generators must be built in Debug, otherwise the
       # generated code is missing and usings needed only by generated types are reported as unnecessary.
       - name: Build source generators for the format check
