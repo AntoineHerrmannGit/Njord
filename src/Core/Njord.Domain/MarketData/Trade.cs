@@ -17,4 +17,9 @@ public readonly record struct Trade(
     Timestamp ExchangeTime,
     Timestamp ReceiveTime,
     Price Price,
-    Quantity Size);
+    Quantity Size) : IMarketDataEvent
+{
+    /// <summary>The exchange time.</summary>
+    public Timestamp EventTime
+        => ExchangeTime;
+}

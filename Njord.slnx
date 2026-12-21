@@ -15,6 +15,7 @@
     <Project Path="src/Core/Njord.Serialization/Njord.Serialization.csproj" />
   </Folder>
   <Folder Name="/src/Modules/">
+    <Project Path="src/Modules/Njord.Data/Njord.Data.csproj" />
     <Project Path="src/Modules/Njord.Engine/Njord.Engine.csproj" />
   </Folder>
   <Folder Name="/src/Infrastructure/">
@@ -34,6 +35,7 @@
     <Project Path="tests/Njord.Bus.Tests/Njord.Bus.Tests.csproj" />
     <Project Path="tests/Njord.Business.Tests/Njord.Business.Tests.csproj" />
     <Project Path="tests/Njord.Contracts.Tests/Njord.Contracts.Tests.csproj" />
+    <Project Path="tests/Njord.Data.Tests/Njord.Data.Tests.csproj" />
     <Project Path="tests/Njord.Domain.Tests/Njord.Domain.Tests.csproj" />
     <Project Path="tests/Njord.Engine.Tests/Njord.Engine.Tests.csproj" />
     <Project Path="tests/Njord.Host.Tests/Njord.Host.Tests.csproj" />

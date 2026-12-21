@@ -56,6 +56,40 @@ public readonly record struct DayRange
         return new(DayOf(from), DayOf(lastInstant));
     }
 
+    /// <summary>
+    /// Groups <paramref name="days"/> into runs of consecutive days, in order: e.g. the 1st, 2nd and 5th make two
+    /// runs, 1st to 2nd and 5th to 5th. Duplicates count once.
+    /// </summary>
+    public static IReadOnlyList<DayRange> RunsOf(IEnumerable<DateOnly> days)
+    {
+        var runs = new List<DayRange>();
+        DateOnly? runStart = null;
+        DateOnly? runEnd = null;
+        foreach (var day in days.Distinct().Order())
+        {
+            if (runEnd is not null && day == runEnd.Value.AddDays(1))
+            {
+                runEnd = day;
+                continue;
+            }
+
+            if (runStart is not null && runEnd is not null)
+            {
+                runs.Add(new DayRange(runStart.Value, runEnd.Value));
+            }
+
+            runStart = day;
+            runEnd = day;
+        }
+
+        if (runStart is not null && runEnd is not null)
+        {
+            runs.Add(new DayRange(runStart.Value, runEnd.Value));
+        }
+
+        return runs;
+    }
+
     /// <summary>The UTC day of <paramref name="time"/>.</summary>
     public static DateOnly DayOf(Timestamp time)
         => DateOnly.FromDateTime(time.ToDateTime());

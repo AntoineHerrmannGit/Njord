@@ -73,4 +73,21 @@ public sealed class DayRangeTests
         Assert.Equal(new DateOnly(2026, 12, 21), DayRange.DayOf(lastNanosecond));
         Assert.Equal("2026-12-21T00:00:00.000000000Z", DayRange.StartOf(new DateOnly(2026, 12, 21)).ToString());
     }
+
+    [Fact]
+    public void Days_are_grouped_into_runs_of_consecutive_days()
+    {
+        var first = new DateOnly(2026, 12, 1);
+        DateOnly[] days = [first.AddDays(4), first, first.AddDays(1), first.AddDays(1), first.AddDays(6), first.AddDays(5)];
+
+        var runs = DayRange.RunsOf(days);
+
+        Assert.Equal([new DayRange(first, first.AddDays(1)), new DayRange(first.AddDays(4), first.AddDays(6))], runs);
+    }
+
+    [Fact]
+    public void No_day_makes_no_run()
+    {
+        Assert.Empty(DayRange.RunsOf([]));
+    }
 }
