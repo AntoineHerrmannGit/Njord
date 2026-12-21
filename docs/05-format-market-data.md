@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 1 (21/12/2026) : schéma Parquet des transactions, cotations et barres, métadonnées, règles d'évolution ; bibliothèque et réglages choisis sur mesure (§6). |
+| **Statut** | Version 1 (21/12/2026) : schéma Parquet des transactions, cotations et barres, métadonnées, règles d'évolution ; bibliothèque et réglages choisis sur mesure (§6) ; arborescence et nommage des fichiers (§7). |
 | **Entrées** | [02-architecture.md](02-architecture.md) §7.1 et `ADR-006` |
 | **Lecteurs** | Développeurs du store de market data, et toute personne qui lit l'historique hors de Njord (Python, R, DuckDB…) |
 
@@ -23,7 +23,7 @@ Ce document décrit les fichiers de l'historique local. Il suffit pour les lire 
 
 - **Un fichier = une version d'un jour UTC d'une série** (instrument, type de donnée, source). Ses lignes sont triées par instant de l'événement (heure de la place, ou début de la barre), toutes dans ce jour.
 - **Un jour sans événement** a un fichier sans ligne : il prouve que le jour est couvert et vide.
-- L'arborescence et le catalogue des versions relèvent du store (architecture §7.1) ; ce document ne décrit que le contenu d'un fichier.
+- L'arborescence et le nommage, qui servent de catalogue, sont décrits au §7.
 
 ---
 
@@ -146,3 +146,43 @@ Commande `Njord.Benchmarks parquet` (`--quick` pour une exécution courte, joué
 ### 6.3 Lecture depuis Python
 
 `benchmarks/Njord.Benchmarks/Storage/check_parquet.py <dossier>` (pyarrow) relit les fichiers d'exemple gardés par `--keep` et vérifie types, nullabilité, métadonnées, décimaux exacts, valeurs nulles des côtés vides et horodatages à la nanoseconde. Les fichiers de ParquetSharp passent tous les contrôles ; ceux de Parquet.Net échouaient sur les nanosecondes.
+
+---
+
+## 7. Arborescence et nommage
+
+### 7.1 Arborescence
+
+Sous le dossier de données, un dossier par série et par année :
+
+```text
+marketdata/<type>/<source>/<instrument>/<année>/<fichier>
+marketdata/trades/POLYGON/1842/2026/2026-12-14.v20261214T230000000000000Z.complete.1000000.parquet
+```
+
+`<type>` vaut `trades`, `quotes` ou `bars-<période>` ; `<source>` est le nom de la source ; `<instrument>` est l'identifiant numérique de l'instrument.
+
+### 7.2 Nom d'un fichier : le catalogue
+
+Le nom décrit la version, si bien que **lister le dossier d'une série suffit à connaître sa couverture**, sans lire les fichiers ni tenir de catalogue à part (décision du 21/12/2026) :
+
+```text
+<jour>.v<connue depuis>.<complete|incomplete>.<nombre d'événements>.parquet
+```
+
+| Élément | Exemple | Sens |
+|---|---|---|
+| jour | `2026-12-14` | Jour UTC de la version |
+| connue depuis | `v20261214T230000000000123Z` | Instant de récupération (`njord.provenance.retrieved_at`) en UTC, à la nanoseconde |
+| complétude | `complete` | `incomplete` tant que la source peut encore compléter le jour |
+| nombre d'événements | `1000000` | Lignes du fichier |
+
+Un jour a autant de fichiers que de versions complètes : une correction ajoute un fichier sans effacer les précédents, ce qui permet de relire l'historique tel qu'il était connu à une date. Une version incomplète est remplacée : le fichier de la nouvelle version apparaît, puis l'ancien est effacé.
+
+### 7.3 Écriture sûre et lecteurs concurrents
+
+- **Un fichier apparaît entier ou pas du tout.** Il est écrit sous un nom temporaire terminé par `.writing`, dans le même dossier, vidé sur le disque, puis renommé. Le renommage est atomique : un lecteur, même dans un autre processus, ne voit jamais un fichier à moitié écrit. Un fichier `.writing` laissé par un arrêt brutal est ignoré.
+- **Un fichier n'est jamais réécrit.** Une nouvelle version est un nouveau nom.
+- **Arrêt entre l'apparition d'une version incomplète et l'effacement de la précédente** : seule la plus récente des versions incomplètes compte, les autres sont ignorées.
+- **Lecture pendant un remplacement** : les fichiers sont ouverts de façon à pouvoir être effacés pendant la lecture (Windows comme Linux). Un lecteur qui ne trouve plus la version listée relit le dossier.
+- **Un seul écrivain** : le Host. Les autres processus lisent.

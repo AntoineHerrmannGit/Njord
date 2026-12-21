@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\Core\Njord.Domain\Njord.Domain.csproj" />
     <ProjectReference Include="..\..\src\Hosts\Njord.Host\Njord.Host.csproj" />
     <ProjectReference Include="..\..\src\Infrastructure\Njord.Bus\Njord.Bus.csproj" />
+    <ProjectReference Include="..\..\src\Infrastructure\Njord.Storage\Njord.Storage.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Engine\Njord.Engine.csproj" />
   </ItemGroup>

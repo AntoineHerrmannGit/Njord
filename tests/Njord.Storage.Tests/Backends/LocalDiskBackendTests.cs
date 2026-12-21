@@ -1,0 +1,61 @@
+using Njord.Storage.Backends;
+
+namespace Njord.Storage.Tests.Backends;
+
+public sealed class LocalDiskBackendTests : IDisposable
+{
+    private readonly TemporaryFolder _folder = new();
+    private readonly LocalDiskBackend _backend;
+
+    public LocalDiskBackendTests()
+    {
+        _backend = new LocalDiskBackend(_folder.Path);
+    }
+
+    public void Dispose()
+        => _folder.Dispose();
+
+    [Fact]
+    public void File_created_reads_back()
+    {
+        _backend.CreateAtomically("a/b/file.bin", stream => stream.Write([1, 2, 3]));
+
+        using var read = _backend.OpenRead("a/b/file.bin");
+        var bytes = new byte[3];
+        read.ReadExactly(bytes);
+        Assert.Equal([1, 2, 3], bytes);
+        Assert.Equal(["file.bin"], _backend.ListFiles("a/b"));
+        Assert.Equal(["b"], _backend.ListFolders("a"));
+    }
+
+    [Fact]
+    public void Existing_file_is_never_overwritten()
+    {
+        _backend.CreateAtomically("file.bin", stream => stream.WriteByte(1));
+
+        Assert.ThrowsAny<IOException>(() => _backend.CreateAtomically("file.bin", stream => stream.WriteByte(2)));
+    }
+
+    [Fact]
+    public void Missing_folder_lists_nothing()
+    {
+        Assert.Empty(_backend.ListFiles("nowhere"));
+        Assert.Empty(_backend.ListFolders("nowhere"));
+    }
+
+    [Fact]
+    public void Missing_file_cannot_be_opened_and_deleting_it_does_nothing()
+    {
+        Assert.Throws<FileNotFoundException>(() => _backend.OpenRead("missing.bin"));
+        _backend.Delete("missing.bin");
+    }
+
+    [Theory]
+    [InlineData("../outside.bin")]
+    [InlineData("a/../../outside.bin")]
+    [InlineData("a\\..\\outside.bin")]
+    public void Path_out_of_the_store_is_refused(string path)
+    {
+        Assert.Throws<ArgumentException>(() => _backend.OpenRead(path));
+    }
+}

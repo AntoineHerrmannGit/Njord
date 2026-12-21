@@ -11,6 +11,11 @@
           "xunit.v3.mtp-v2": "[4.0.4]"
         }
       },
+      "Apache.Arrow": {
+        "type": "Transitive",
+        "resolved": "18.0.0",
+        "contentHash": "YaWKYdyPhTFCcrqT5F1KmIkNdKO7lQg+TAyg8sdQg8Xw3CE3jyjdixlOoTT36Af15O0z5CUIYfnkEzm9Lix+Hg=="
+      },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
         "resolved": "2.23.0",
@@ -425,6 +430,14 @@
       "njord.serialization": {
         "type": "Project"
       },
+      "njord.storage": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Data": "[1.0.0, )",
+          "Njord.Domain": "[1.0.0, )",
+          "ParquetSharp": "[26.0.0, )"
+        }
+      },
       "Microsoft.Extensions.Hosting": {
         "type": "CentralTransitive",
         "requested": "[10.0.13, )",
@@ -462,6 +475,15 @@
         "contentHash": "aSZEhEig4fvNiw2zs8Z6NyDlniKtq6YjcF3DyHuqTEHcZ2VKA/6itMPZ+dW+yWABWExlDcQwwdbqX1Rcb7W8WQ==",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.13"
+        }
+      },
+      "ParquetSharp": {
+        "type": "CentralTransitive",
+        "requested": "[26.0.0, )",
+        "resolved": "26.0.0",
+        "contentHash": "zxmqxYV6F0+HXSIsaiWz3ruvxc6y6SgMJ66NS1syxylVuMyBd5ok+uBf+AHtSTb85d3/KDDPKDBo67ZgW/F8Kg==",
+        "dependencies": {
+          "Apache.Arrow": "18.0.0"
         }
       }
     }

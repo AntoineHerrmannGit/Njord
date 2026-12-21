@@ -6,8 +6,8 @@ namespace Njord.Data.Tests.History;
 
 public sealed class SeriesCoverageTests
 {
-    private static readonly StoredDayVersion _first = new(Monday, RetrievedAt(At(Monday, 23, 0)), true, 10);
-    private static readonly StoredDayVersion _corrected = new(Monday, RetrievedAt(At(Monday.AddDays(2), 8, 0)), true, 11);
+    private static readonly StoredDayVersion _first = new(Monday, At(Monday, 23, 0), true, 10);
+    private static readonly StoredDayVersion _corrected = new(Monday, At(Monday.AddDays(2), 8, 0), true, 11);
 
     [Fact]
     public void Latest_version_is_the_last_known()

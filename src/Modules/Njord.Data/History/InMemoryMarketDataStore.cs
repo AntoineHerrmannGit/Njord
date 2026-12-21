@@ -84,7 +84,7 @@ public sealed class InMemoryMarketDataStore : IMarketDataStore
     private static void AddVersion<TEvent>(List<InMemoryDayVersion> versions, HistoryDay<TEvent> day)
         where TEvent : struct, IMarketDataEvent
     {
-        var description = new StoredDayVersion(day.Day, day.Provenance, day.IsComplete, day.Events.Length);
+        var description = new StoredDayVersion(day.Day, day.Provenance.RetrievedAt, day.IsComplete, day.Events.Length);
         var entry = new InMemoryDayVersion(description, day);
         if (versions.Count == 0)
         {
