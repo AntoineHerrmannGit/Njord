@@ -41,7 +41,7 @@ public abstract class MarketDataStoreContract
         Assert.Equal(RetrievedAt(_firstRetrieval), read.Provenance);
         Assert.True(read.IsComplete);
         var coverage = await store.GetCoverageAsync(AppleTrades, TestContext.Current.CancellationToken);
-        Assert.Equal(new StoredDayVersion(Monday, RetrievedAt(_firstRetrieval), true, 3), coverage.Latest(Monday));
+        Assert.Equal(new StoredDayVersion(Monday, _firstRetrieval, true, 3), coverage.Latest(Monday));
     }
 
     [Fact]

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Technical layer: stores behind the ports of the business modules; the market data history in Parquet files
+       (architecture §7.1, docs/05-format-market-data.md). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Storage</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Njord.Storage.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ParquetSharp" />
+  </ItemGroup>
+
+</Project>
