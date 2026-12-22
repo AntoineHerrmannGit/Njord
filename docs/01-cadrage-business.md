@@ -292,3 +292,4 @@ Le **niveau de réalisme s'adapte au type de stratégie** (systématique lente, 
 | 21/12/2026 | Premier fournisseur de données historiques : Polygon / Massive. |
 | 21/12/2026 | Historique local de market data en fichiers Parquet, conçu pour migrer plus tard vers une base de données sans toucher au reste de l'application. Une série par fournisseur, dont la provenance est conservée. |
 | 21/12/2026 | Les processus demandent l'historique au Host par le bus, qui annonce chaque jour prêt ; ils lisent ensuite les données dans les fichiers, sans qu'elles transitent par le bus. Le dossier de données se déplace par une copie relançable (`migrate-history`). |
+| 22/12/2026 | L'historique se demande par symbole Njord, lu à une date. Il remonte au-delà de la vie du ticker, sous les anciens noms de l'instrument, raccordés aux jours de changement ; l'ajustement des opérations sur titres se fait à la demande. Un symbole absent du référentiel est refusé, jamais importé d'office. |

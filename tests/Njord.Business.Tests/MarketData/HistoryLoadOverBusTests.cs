@@ -106,10 +106,87 @@ public sealed class HistoryLoadOverBusTests : IAsyncDisposable
         Assert.Equal(0, _massive.Calls);
     }
 
-    private async Task StartAsync()
+    [Fact]
+    public async Task History_asked_by_the_current_symbol_goes_back_under_the_former_one()
+    {
+        // Given Meta, FB until it was renamed on June 9th, 2022, with a bar each day of that week
+        await StartAsync(ReferenceSamples.MetaFile);
+        var week = new DayRange(new DateOnly(2022, 6, 6), new DateOnly(2022, 6, 10));
+        foreach (var day in week.Days)
+        {
+            _massive.PublishBar(DayRange.StartOf(day).Nanoseconds / 1_000_000, 190m);
+        }
+
+        // When the researcher asks for the week by today's symbol
+        var load = await LoadAsync("bars-1m", "EQ:META.US", null, week);
+
+        // Then Massive is asked under each ticker for its days, the whole week is one instrument,
+        // and the researcher learns the day to join
+        Assert.Equal(HistoryLoadOutcome.Succeeded, load.Finished!.Outcome);
+        Assert.Equal(["FB", "META"], _massive.Tickers);
+        Assert.Equal(week.Days, load.Days.Select(day => day.Day));
+        Assert.All(load.Days, day => Assert.Equal(1, day.EventCount));
+        Assert.Equal(new InstrumentId(7), load.Started!.Instrument);
+        Assert.Equal(
+            [new HistorySymbolPeriod("EQ:FB.US", week.First, new DateOnly(2022, 6, 8)), new HistorySymbolPeriod("EQ:META.US", new DateOnly(2022, 6, 9), week.Last)],
+            load.Started.Symbols);
+    }
+
+    [Fact]
+    public async Task Former_symbol_is_understood_on_its_days_only()
+    {
+        // Given Meta, once FB
+        await StartAsync(ReferenceSamples.MetaFile);
+        var week = new DayRange(new DateOnly(2022, 6, 6), new DateOnly(2022, 6, 10));
+
+        // When the researcher asks by the former symbol, today then as of 2021
+        var today = await LoadAsync("bars-1m", "EQ:FB.US", null, week);
+        var then = await LoadAsync("bars-1m", "EQ:FB.US", new DateOnly(2021, 6, 1), week);
+
+        // Then it is refused with its days, and as of 2021 it is the same instrument, up to its new symbol
+        Assert.False(today.Acknowledgement.IsAccepted);
+        Assert.Contains("2022-06-08", today.Acknowledgement.Reason, StringComparison.Ordinal);
+        Assert.Equal(new InstrumentId(7), then.Started!.Instrument);
+        Assert.Equal(week.Last, then.Started.LastDay);
+    }
+
+    [Fact]
+    public async Task Days_before_the_listing_are_left_out_and_the_others_loaded()
+    {
+        // Given Meta, listed on Friday May 18th, 2012
+        await StartAsync(ReferenceSamples.MetaFile);
+
+        // When the researcher asks from the Monday before
+        var load = await LoadAsync("bars-1m", "EQ:META.US", null, new DayRange(new DateOnly(2012, 5, 14), new DateOnly(2012, 5, 20)));
+
+        // Then the load starts at the listing and succeeds
+        Assert.Equal(new DateOnly(2012, 5, 18), load.Started!.FirstDay);
+        Assert.Equal(3, load.Days.Count);
+        Assert.Equal(HistoryLoadOutcome.Succeeded, load.Finished!.Outcome);
+    }
+
+    [Fact]
+    public async Task Symbol_missing_from_the_reference_is_refused_without_calling_the_provider()
+    {
+        // Given a reference without Microsoft
+        await StartAsync();
+
+        // When the researcher asks for it
+        var load = await LoadAsync("bars-1m", "EQ:MSFT.US", null, new DayRange(_monday, _friday));
+
+        // Then the load is refused, saying to import it
+        Assert.False(load.Acknowledgement.IsAccepted);
+        Assert.Contains("import it first", load.Acknowledgement.Reason, StringComparison.Ordinal);
+        Assert.Equal(0, _massive.Calls);
+    }
+
+    private Task StartAsync()
+        => StartAsync(ReferenceSamples.AppleFile);
+
+    private async Task StartAsync(string equities)
     {
         await File.WriteAllTextAsync(Path.Combine(_folder, "secrets.json"), """{ "massive.api_key": "free-plan-key" }""", TestContext.Current.CancellationToken);
-        await ReferenceSamples.WriteAppleAsync(Path.Combine(_folder, "data"), TestContext.Current.CancellationToken);
+        await ReferenceSamples.WriteEquitiesAsync(Path.Combine(_folder, "data"), equities, TestContext.Current.CancellationToken);
         var builder = HostComposition.CreateBuilder([]);
         builder.Configuration.AddInMemoryCollection([
             new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath),
@@ -123,13 +200,22 @@ public sealed class HistoryLoadOverBusTests : IAsyncDisposable
         _researcher = await BusClient.ConnectAsync(connector, _clock, TimeProvider.System, NullLogger<BusClient>.Instance, TestContext.Current.CancellationToken);
     }
 
-    /// <summary>Asks for the week, following the load's events from before sending until it finishes or is rejected.</summary>
-    private async Task<ObservedLoad> LoadAsync(string dataType)
+    private Task<ObservedLoad> LoadAsync(string dataType)
+        => LoadAsync(dataType, "EQ:AAPL.US", null, new DayRange(_monday, _friday));
+
+    /// <summary>Asks for the days, following the load's events from before sending until it finishes or is rejected.</summary>
+    private async Task<ObservedLoad> LoadAsync(string dataType, string symbol, DateOnly? symbolDay, DayRange asked)
     {
         var loadId = Guid.NewGuid();
+        var started = new TaskCompletionSource<HistoryLoadStarted>(TaskCreationOptions.RunContinuationsAsynchronously);
         var days = new ConcurrentQueue<HistoryDayReady>();
         var finished = new TaskCompletionSource<HistoryLoadFinished>(TaskCreationOptions.RunContinuationsAsynchronously);
         var events = new TopicPattern(HistoryTopics.EventsOf(loadId));
+        await using var startSubscription = _researcher.Subscribe<HistoryLoadStarted>(new TopicPattern(HistoryTopics.Started(loadId)), DeliveryMode.EveryMessage, (start, _, _) =>
+        {
+            started.TrySetResult(start);
+            return ValueTask.CompletedTask;
+        });
         await using var daySubscription = _researcher.Subscribe<HistoryDayReady>(events, DeliveryMode.EveryMessage, (day, _, _) =>
         {
             days.Enqueue(day);
@@ -142,16 +228,17 @@ public sealed class HistoryLoadOverBusTests : IAsyncDisposable
         });
         await _researcher.FlushAsync(TestContext.Current.CancellationToken);
 
-        var command = new LoadHistory(loadId, _apple, dataType, "MASSIVE", _monday, _friday);
+        var command = new LoadHistory(loadId, symbol, symbolDay, dataType, "MASSIVE", asked.First, asked.Last);
         var sent = await _researcher.SendAsync(new BusTopic(HistoryTopics.Load), command, _patience, TestContext.Current.CancellationToken);
         var acknowledgement = sent.Reply!;
         if (!acknowledgement.IsAccepted)
         {
-            return new ObservedLoad(acknowledgement, [], null);
+            return new ObservedLoad(acknowledgement, null, [], null);
         }
 
         var end = await finished.Task.WaitAsync(_patience, TestContext.Current.CancellationToken);
-        return new ObservedLoad(acknowledgement, days.ToList(), end);
+        var start = await started.Task.WaitAsync(_patience, TestContext.Current.CancellationToken);
+        return new ObservedLoad(acknowledgement, start, days.ToList(), end);
     }
 
     private async Task<int> CountBarsInDataFolderAsync()

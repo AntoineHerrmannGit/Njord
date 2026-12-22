@@ -45,6 +45,37 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
         return null;
     }
 
+    /// <summary>
+    /// The instrument whose Njord symbol was <paramref name="symbol"/> on <paramref name="day"/>, or why there is none:
+    /// never imported, or a symbol of other days.
+    /// </summary>
+    public async Task<SymbolLookup> LookUpAsync(NjordSymbol symbol, DateOnly day, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(symbol);
+        var index = await IndexAsync(cancellationToken).ConfigureAwait(false);
+        var start = DayRange.StartOf(day);
+        var otherDays = new List<string>();
+        foreach (var mapping in index.MappingsOf(symbol.ToIdentifier()))
+        {
+            if (mapping.AppliesAt(start))
+            {
+                return SymbolLookup.Found(index.Find(mapping.Instrument)!);
+            }
+
+            var first = DayRange.DayOf(mapping.Validity.From);
+            var last = InstrumentPeriods.LastDayOf(mapping.Validity);
+            otherDays.Add(last is null ? $"from {first:yyyy-MM-dd} on" : $"from {first:yyyy-MM-dd} to {last:yyyy-MM-dd}");
+        }
+
+        if (otherDays.Count == 0)
+        {
+            return SymbolLookup.NotFound($"{symbol} is not in the instrument reference: import it first.");
+        }
+
+        return SymbolLookup.NotFound(
+            $"{symbol} designated no instrument on {day:yyyy-MM-dd}, only {string.Join(" and ", otherDays)}: give one of these days with the symbol.");
+    }
+
     /// <inheritdoc />
     public async Task<NjordSymbol?> FindSymbolAsync(InstrumentId instrument, DateOnly day, CancellationToken cancellationToken)
     {

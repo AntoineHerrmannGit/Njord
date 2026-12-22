@@ -10,6 +10,9 @@ internal sealed class MassiveStub : HttpMessageHandler
 
     public int Calls { get; private set; }
 
+    /// <summary>The tickers asked, in order.</summary>
+    public List<string> Tickers { get; } = [];
+
     /// <summary>Publishes a minute bar starting at <paramref name="startMillisecond"/>.</summary>
     public void PublishBar(long startMillisecond, decimal close)
         => _bars.Add((startMillisecond, FormattableString.Invariant($$"""{"t":{{startMillisecond}},"o":{{close}},"h":{{close}},"l":{{close}},"c":{{close}},"v":100}""")));
@@ -22,8 +25,9 @@ internal sealed class MassiveStub : HttpMessageHandler
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("""{"status":"ERROR"}""") });
         }
 
-        // .../range/1/minute/{from}/{to}?...
+        // .../ticker/{ticker}/range/1/minute/{from}/{to}?...
         var segments = request.RequestUri!.AbsolutePath.Split('/');
+        Tickers.Add(segments[^6]);
         var from = long.Parse(segments[^2], System.Globalization.CultureInfo.InvariantCulture);
         var to = long.Parse(segments[^1], System.Globalization.CultureInfo.InvariantCulture);
         var results = string.Join(',', _bars.Where(bar => bar.StartMillisecond >= from && bar.StartMillisecond <= to).OrderBy(bar => bar.StartMillisecond).Select(bar => bar.Json));

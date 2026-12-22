@@ -67,7 +67,9 @@ public static class HostComposition
             .AddPlugins(builder.Configuration, Process);
         builder.Services.AddHostedService<BusRouterService>();
         builder.Services.AddHostedService<PluginReportService>();
+        builder.Services.AddSingleton<HistoryLoadPlanner>();
         builder.Services.AddHostedService<HistoryLoadService>();
+        builder.Services.AddHostedService<InstrumentReferenceService>();
         return builder;
     }
 

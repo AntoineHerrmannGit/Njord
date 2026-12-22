@@ -12,27 +12,27 @@ public sealed class HistoryLoadCommandTests
     [Fact]
     public void Command_reads_into_its_series_and_days()
     {
-        var command = new LoadHistory(_loadId, new InstrumentId(1842), "bars-1m", "MASSIVE", _monday, _monday.AddDays(4));
+        var command = new LoadHistory(_loadId, "EQ:AAPL.US", null, "bars-1m", "MASSIVE", _monday, _monday.AddDays(4));
 
         var load = HistoryLoadCommand.TryRead(command, out var rejection);
 
         Assert.Null(rejection);
         Assert.Equal(
-            new HistoryLoadCommand(_loadId, new SeriesKey(new InstrumentId(1842), MarketDataType.Bars(BarPeriod.OneMinute), new DataSource("MASSIVE")), new DayRange(_monday, _monday.AddDays(4))),
+            new HistoryLoadCommand(_loadId, NjordSymbol.Parse("EQ:AAPL.US"), null, MarketDataType.Bars(BarPeriod.OneMinute), new DataSource("MASSIVE"), new DayRange(_monday, _monday.AddDays(4))),
             load);
     }
 
     [Theory]
-    [InlineData("00000000-0000-0000-0000-000000000000", 1842, "trades", "MASSIVE", 0, "identifier")]
-    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", 0, "trades", "MASSIVE", 0, "instrument")]
-    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", 1842, "candles", "MASSIVE", 0, "candles")]
-    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", 1842, "trades", "massive", 0, "massive")]
-    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", 1842, "trades", "MASSIVE", -1, "before")]
-    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", 1842, "trades", "MASSIVE", HistoryLoadCommand.MaxDays, "at most")]
+    [InlineData("00000000-0000-0000-0000-000000000000", "EQ:AAPL.US", "trades", "MASSIVE", 0, "identifier")]
+    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", "AAPL", "trades", "MASSIVE", 0, "'AAPL'")]
+    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", "EQ:AAPL.US", "candles", "MASSIVE", 0, "candles")]
+    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", "EQ:AAPL.US", "trades", "massive", 0, "massive")]
+    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", "EQ:AAPL.US", "trades", "MASSIVE", -1, "before")]
+    [InlineData("5d1e8f5c-0f8e-4a9e-9f5b-1d2e3f4a5b6c", "EQ:AAPL.US", "trades", "MASSIVE", HistoryLoadCommand.MaxDays, "at most")]
     public void Command_that_cannot_be_carried_out_is_rejected_saying_why(
-        string loadId, int instrument, string dataType, string source, int extraDays, string reason)
+        string loadId, string symbol, string dataType, string source, int extraDays, string reason)
     {
-        var command = new LoadHistory(Guid.Parse(loadId), new InstrumentId(instrument), dataType, source, _monday, _monday.AddDays(extraDays));
+        var command = new LoadHistory(Guid.Parse(loadId), symbol, null, dataType, source, _monday, _monday.AddDays(extraDays));
 
         var load = HistoryLoadCommand.TryRead(command, out var rejection);
 
@@ -43,7 +43,7 @@ public sealed class HistoryLoadCommandTests
     [Fact]
     public void Longest_load_is_accepted()
     {
-        var command = new LoadHistory(_loadId, new InstrumentId(1842), "trades", "MASSIVE", _monday, _monday.AddDays(HistoryLoadCommand.MaxDays - 1));
+        var command = new LoadHistory(_loadId, "EQ:AAPL.US", null, "trades", "MASSIVE", _monday, _monday.AddDays(HistoryLoadCommand.MaxDays - 1));
 
         Assert.NotNull(HistoryLoadCommand.TryRead(command, out _));
     }
