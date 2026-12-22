@@ -1,5 +1,7 @@
+using System.Collections.Frozen;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
+using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
 
@@ -16,6 +18,7 @@ internal static class MassiveSettings
     public const string ApiKeySecret = "ApiKeySecret";
     public const string CallsPerMinute = "CallsPerMinute";
     public const string SettlingDelay = "SettlingDelay";
+    public const string IndexOptionRoots = "IndexOptionRoots";
 
     private const long NanosecondsPerTick = 100;
 
@@ -65,8 +68,35 @@ internal static class MassiveSettings
             options = options with { SettlingDelay = new TimeSpanNs(delay.Ticks * NanosecondsPerTick) };
         }
 
+        var indexOptionRoots = settings.GetSection(IndexOptionRoots);
+        if (indexOptionRoots.Exists())
+        {
+            options = options with { IndexOptionRoots = ReadIndexOptionRoots(indexOptionRoots, pluginId) };
+        }
+
         return options;
     }
+
+    private static FrozenDictionary<string, string> ReadIndexOptionRoots(IConfigurationSection section, string pluginId)
+    {
+        var indexOfRoot = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var setting in section.GetChildren())
+        {
+            var root = setting.Key;
+            var index = setting.Value;
+            if (!IsIndexCode(root) || !IsIndexCode(index))
+            {
+                throw new ArgumentException($"{IndexOptionRoots} of the plugin '{pluginId}' must give the index of each option root, such as \"SPXW\": \"SPX\", not \"{root}\": \"{index}\".", nameof(section));
+            }
+
+            indexOfRoot.Add(root, index!);
+        }
+
+        return indexOfRoot.ToFrozenDictionary(StringComparer.Ordinal);
+    }
+
+    private static bool IsIndexCode(string? code)
+        => NjordSymbol.TryParse($"IDX:{code}", out _);
 
     private static int? ReadCallsPerMinute(string text, string pluginId)
     {

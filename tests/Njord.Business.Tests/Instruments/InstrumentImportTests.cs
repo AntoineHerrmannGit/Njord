@@ -105,21 +105,39 @@ public sealed class InstrumentImportTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_folder, "data", "reference", "future.json")));
     }
 
-    private async Task<ImportReport> ImportAsync(string request)
+    [Fact]
+    public async Task New_index_option_root_is_imported_once_added_to_the_configuration()
     {
-        using var host = BuildHost();
+        // Given options of a root the configuration does not know yet, written on the S&P 500
+        _stub.Publish("v3/reference/options/contracts?underlying_ticker=I%3ASPX&as_of=2026-12-22&limit=1000", """
+            {"status":"OK","results":[{"ticker":"O:SPXZ270115C06000000","underlying_ticker":"I:SPX","contract_type":"call","expiration_date":"2027-01-15","strike_price":6000}]}
+            """);
+        var before = await ImportAsync("OPT:SPXZ");
+
+        // When the desk adds the root to the configuration
+        var after = await ImportAsync("OPT:SPXZ", new KeyValuePair<string, string?>("Njord:Plugins:massive:IndexOptionRoots:SPXZ", "SPX"));
+
+        // Then its options are imported, without a new version of Njord
+        Assert.NotNull(before.Failure);
+        Assert.Equal("OPT:SPXZ.2027-01-15.C.6000", Assert.Single(after.Instruments).Symbol);
+    }
+
+    private async Task<ImportReport> ImportAsync(string request, params KeyValuePair<string, string?>[] settings)
+    {
+        using var host = BuildHost(settings);
         var (import, today) = HostComposition.ImportOf(host);
         Assert.Equal(_today, today);
         return await import.ImportAsync(request, _massive, today, Cancellation);
     }
 
-    private IHost BuildHost()
+    private IHost BuildHost(params KeyValuePair<string, string?>[] settings)
     {
         var secrets = Path.Combine(_folder, "secrets.json");
         File.WriteAllText(secrets, $$"""{ "massive.api_key": "{{MassiveReferenceStub.ApiKey}}" }""");
         var builder = HostComposition.CreateBuilder([], [
             new KeyValuePair<string, string?>("Njord:Data:Folder", Path.Combine(_folder, "data")),
-            new KeyValuePair<string, string?>("Njord:Data:SecretsFile", secrets)]);
+            new KeyValuePair<string, string?>("Njord:Data:SecretsFile", secrets),
+            .. settings]);
         builder.Services.AddSingleton<IClock>(new ReplayClock(DayRange.StartOf(_today) + TimeSpanNs.FromSeconds(9 * 3_600)));
         builder.Services.AddSingleton(_http);
         return builder.Build();

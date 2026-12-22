@@ -22,6 +22,10 @@ internal sealed class MassiveReferenceCalls
     public DataSource Source
         => _connection.Options.Source;
 
+    /// <summary>The code of the index the options of <paramref name="root"/> are written on, such as <c>SPX</c> for <c>SPXW</c>.</summary>
+    public string IndexOfOptionRoot(string root)
+        => _connection.Options.IndexOfOptionRoot(root);
+
     /// <summary>Calls <paramref name="relative"/> and reads its answer.</summary>
     public Task<MassiveAnswer<T>> GetAsync<T>(string relative, Func<JsonElement, T> read, CancellationToken cancellationToken)
         => _connection.GetAsync(_connection.Address(relative), _apiKey, read, cancellationToken);

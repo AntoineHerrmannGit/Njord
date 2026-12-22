@@ -25,7 +25,12 @@ internal sealed class MassiveSamples : IDisposable
         _http = new HttpClient(Server);
         Codes = new DatedCodes();
         Codes.Set(Apple, "AAPL");
-        Connection = new MassiveConnection(_http, MassiveOptions.FreePlan with { CallsPerMinute = null }, Secrets, Clock);
+        var options = MassiveOptions.FreePlan with
+        {
+            CallsPerMinute = null,
+            IndexOptionRoots = new Dictionary<string, string> { ["SPXW"] = "SPX" },
+        };
+        Connection = new MassiveConnection(_http, options, Secrets, Clock);
         Provider = new MassiveHistoricalDataProvider(Connection, Codes);
     }
 

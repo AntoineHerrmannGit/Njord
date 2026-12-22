@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Microsoft.Extensions.Configuration;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
@@ -25,11 +26,24 @@ public sealed class MassiveSettingsTests
             ("SettlingDelay", "01:30:00")));
 
         Assert.Equal(
-            new MassiveOptions(new DataSource("POLYGON"), new Uri("https://api.polygon.io"), "polygon.key", null, TimeSpanNs.FromSeconds(5_400)),
+            new MassiveOptions(new DataSource("POLYGON"), new Uri("https://api.polygon.io"), "polygon.key", null, TimeSpanNs.FromSeconds(5_400), FrozenDictionary<string, string>.Empty),
             options);
     }
 
+    [Fact]
+    public void Index_of_an_option_root_is_the_configured_one_or_the_root_itself()
+    {
+        var options = MassiveSettings.Read(Settings(("IndexOptionRoots:SPXW", "SPX"), ("IndexOptionRoots:NDXP", "NDX")));
+
+        Assert.Equal("SPX", options.IndexOfOptionRoot("SPXW"));
+        Assert.Equal("NDX", options.IndexOfOptionRoot("NDXP"));
+        Assert.Equal("RUTW", options.IndexOfOptionRoot("RUTW"));
+    }
+
     [Theory]
+    [InlineData("IndexOptionRoots:SPXW", "")]
+    [InlineData("IndexOptionRoots:SPXW", "I:SPX")]
+    [InlineData("IndexOptionRoots:spxw", "SPX")]
     [InlineData("BaseAddress", "http://api.massive.com")]
     [InlineData("BaseAddress", "not an address")]
     [InlineData("CallsPerMinute", "0")]

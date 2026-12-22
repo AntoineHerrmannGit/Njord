@@ -49,7 +49,7 @@ internal static class MassiveOptionReference
         }
 
         var isIndexRoot = !chain.Root.Contains('.', StringComparison.Ordinal);
-        var underlying = isIndexRoot ? MassiveSymbols.IndexTicker(MassiveIndexOptionRoots.IndexOf(massiveRoot)) : massiveRoot.TrimEnd("0123456789".ToCharArray());
+        var underlying = isIndexRoot ? MassiveSymbols.IndexTicker(calls.IndexOfOptionRoot(massiveRoot)) : massiveRoot.TrimEnd("0123456789".ToCharArray());
         var address = $"v3/reference/options/contracts?underlying_ticker={Uri.EscapeDataString(underlying)}&as_of={MassiveReferenceJson.DayText(day)}&limit={PageSize}";
         var answer = await calls.GetAllPagesAsync(address, MassiveOptionContract.Read, cancellationToken).ConfigureAwait(false);
         if (answer.Failure is not null)
@@ -74,7 +74,7 @@ internal static class MassiveOptionReference
 
         if (descriptions.Count == 0)
         {
-            return ReferenceLookup.Failed(ReferenceFailureReason.NotFound, $"Massive lists no option of the root {massiveRoot} on {day}.");
+            return ReferenceLookup.Failed(ReferenceFailureReason.NotFound, $"Massive lists no option of the root {massiveRoot} on {underlying} on {MassiveReferenceJson.DayText(day)}.");
         }
 
         return ReferenceLookup.Found(descriptions, skipped.ToWarnings());

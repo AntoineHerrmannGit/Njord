@@ -43,10 +43,15 @@ public static class HostComposition
     /// <summary>
     /// Creates the builder of the Host, configured from <paramref name="args"/>, appsettings.json, the environment, then
     /// <paramref name="settings"/>, which win. The settings are known before the plugins register their services.
+    /// appsettings.json is the one beside the Host, whatever folder it is started from.
     /// </summary>
     public static HostApplicationBuilder CreateBuilder(string[] args, IEnumerable<KeyValuePair<string, string?>> settings)
     {
-        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
         var data = builder.Configuration.GetSection(DataSection);
