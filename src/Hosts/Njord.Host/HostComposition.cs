@@ -6,6 +6,7 @@ using Njord.Bus;
 using Njord.Bus.Sockets;
 using Njord.Data;
 using Njord.Data.History;
+using Njord.Data.Rates;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
 using Njord.Platform;
@@ -75,6 +76,7 @@ public static class HostComposition
         builder.Services.AddHostedService<InstrumentReferenceService>();
         builder.Services.AddSingleton<CorporateActionUpdateRunner>();
         builder.Services.AddHostedService<CorporateActionService>();
+        builder.Services.AddHostedService<RateCurveUpdateService>();
         return builder;
     }
 
@@ -100,6 +102,13 @@ public static class HostComposition
         ArgumentNullException.ThrowIfNull(host);
         var today = DayRange.DayOf(host.Services.GetRequiredService<IClock>().Now);
         return (host.Services.GetRequiredService<CorporateActionUpdate>(), host.Services.GetRequiredService<InstrumentReference>(), today);
+    }
+
+    /// <summary>The update of the rate curves of <paramref name="host"/>.</summary>
+    public static RateCurveUpdate RateCurvesOf(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return host.Services.GetRequiredService<RateCurveUpdate>();
     }
 
     /// <summary>The plugins <paramref name="host"/> left out, and why, for a command that has no log.</summary>

@@ -56,8 +56,8 @@ internal sealed class TreasuryCurveProvider : IRateCurveProvider
     }
 
     /// <summary>
-    /// True in the first days of a year, before the Treasury publishes its first curve: there is no file yet. With a day
-    /// of that year already recorded, the file existed, and its absence is a failure.
+    /// True in the first days of a year, before the Treasury publishes its first curve: there is no file yet. When the
+    /// days wanted start in that year, some were recorded, so the file existed, and its absence is a failure.
     /// </summary>
     private static bool IsNewYearWithoutFile(DateOnly? from, int year, ProviderFailure failure)
         => failure.Reason == ProviderFailureReason.NotCovered && (from is null || from.Value.Year < year);

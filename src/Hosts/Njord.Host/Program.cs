@@ -9,7 +9,8 @@ internal static class Program
     /// Runs the Host until it is asked to stop; returns 1 when it cannot start (the reason is logged). With
     /// <c>migrate-history</c> as first argument, copies the history to another folder instead (<see cref="MigrateHistoryCommand"/>);
     /// with <c>import-instruments</c>, imports instruments into the reference (<see cref="ImportInstrumentsCommand"/>);
-    /// with <c>update-corporate-actions</c>, updates splits and dividends (<see cref="UpdateCorporateActionsCommand"/>).
+    /// with <c>update-corporate-actions</c>, updates splits and dividends (<see cref="UpdateCorporateActionsCommand"/>);
+    /// with <c>update-rate-curves</c>, downloads the rate curves (<see cref="UpdateRateCurvesCommand"/>).
     /// </summary>
     public static async Task<int> Main(string[] args)
     {
@@ -26,6 +27,11 @@ internal static class Program
         if (UpdateCorporateActionsCommand.IsAsked(args))
         {
             return await UpdateCorporateActionsCommand.RunAsync(args, Console.Out, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (UpdateRateCurvesCommand.IsAsked(args))
+        {
+            return await UpdateRateCurvesCommand.RunAsync(args, Console.Out, CancellationToken.None).ConfigureAwait(false);
         }
 
         using var host = HostComposition.CreateBuilder(args).Build();

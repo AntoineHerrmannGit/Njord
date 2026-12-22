@@ -61,6 +61,7 @@ public sealed class RateCurveReaderTests
             .Build();
         return new ServiceCollection()
             .AddSingleton(store)
+            .AddSingleton<IClock>(new ReplayClock(Timestamp.UnixEpoch))
             .AddRateCurves(section)
             .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
     }
