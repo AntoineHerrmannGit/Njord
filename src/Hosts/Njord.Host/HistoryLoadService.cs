@@ -6,12 +6,14 @@ using Njord.Bus.Topics;
 using Njord.Contracts.History;
 using Njord.Data.History;
 using Njord.Domain.MarketData;
+using Njord.Reference.CorporateActions;
 
 namespace Njord.Host;
 
 /// <summary>
 /// Carries out the <see cref="LoadHistory"/> commands of the bus (docs/04-protocole-bus.md §11): finds the instrument of
-/// the symbol, acknowledges, loads in the background, publishes a <see cref="HistoryLoadStarted"/>, a
+/// the symbol, acknowledges, then in the background publishes a <see cref="HistoryLoadStarted"/>, updates the splits and
+/// dividends of a share or a fund unless they were in the last day, loads, publishes a
 /// <see cref="HistoryDayReady"/> for each day as soon as it can be read from the data folder, then a
 /// <see cref="HistoryLoadFinished"/>. Loads still running when the Host stops are interrupted, and finished as such.
 /// </summary>
@@ -19,6 +21,8 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
 {
     private readonly IBusClientFactory _busClients;
     private readonly HistoryLoadPlanner _planner;
+    private readonly CorporateActionUpdate _corporateActions;
+    private readonly CorporateActionUpdateRunner _corporateActionRunner;
     private readonly HistoricalDataService _history;
     private readonly ILogger<HistoryLoadService> _logger;
     private readonly BackgroundJobs _loads = new();
@@ -28,11 +32,15 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
     public HistoryLoadService(
         IBusClientFactory busClients,
         HistoryLoadPlanner planner,
+        CorporateActionUpdate corporateActions,
+        CorporateActionUpdateRunner corporateActionRunner,
         HistoricalDataService history,
         ILogger<HistoryLoadService> logger)
     {
         _busClients = busClients;
         _planner = planner;
+        _corporateActions = corporateActions;
+        _corporateActionRunner = corporateActionRunner;
         _history = history;
         _logger = logger;
     }
@@ -102,6 +110,7 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
         try
         {
             await PublishStartAsync(load, stopping).ConfigureAwait(false);
+            await UpdateCorporateActionsAsync(load, stopping).ConfigureAwait(false);
             var failure = await LoadAsync(load, stopping).ConfigureAwait(false);
             finished = Finish(load.LoadId, failure);
         }
@@ -127,6 +136,20 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
             .ToList();
         var started = new HistoryLoadStarted(load.LoadId, load.Series.Instrument, load.Days.First, load.Days.Last, symbols);
         return _bus!.PublishAsync(new BusTopic(HistoryTopics.Started(load.LoadId)), started, cancellationToken);
+    }
+
+    /// <summary>
+    /// Updates the splits and dividends of the instrument as the command of the user does, under the identifier of the
+    /// load; does nothing for an instrument that has none, or when the source does not list them.
+    /// </summary>
+    private Task UpdateCorporateActionsAsync(HistoryLoad load, CancellationToken stopping)
+    {
+        if (_corporateActions.FindObstacle(load.Instrument, load.Series.Source) is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        return _corporateActionRunner.RunAsync(_bus!, load.LoadId, load.Instrument, load.Series.Source, onlyIfOutdated: true, stopping);
     }
 
     private Task<HistoryFailure?> LoadAsync(HistoryLoad load, CancellationToken cancellationToken)

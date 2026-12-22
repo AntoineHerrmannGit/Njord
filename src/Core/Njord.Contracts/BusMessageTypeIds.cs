@@ -43,4 +43,10 @@ public static class BusMessageTypeIds
 
     /// <summary><see cref="Reference.InstrumentImportFinished"/>.</summary>
     public const ushort InstrumentImportFinished = 511;
+
+    /// <summary><see cref="Reference.UpdateCorporateActions"/>.</summary>
+    public const ushort UpdateCorporateActions = 520;
+
+    /// <summary><see cref="Reference.CorporateActionsUpdated"/>.</summary>
+    public const ushort CorporateActionsUpdated = 521;
 }

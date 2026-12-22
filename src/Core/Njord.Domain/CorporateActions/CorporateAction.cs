@@ -28,13 +28,24 @@ public abstract record CorporateAction
     public DateOnly ExDate { get; }
 
     /// <summary>When Njord recorded the action (knowledge time).</summary>
-    public Timestamp RecordedAt { get; }
+    public Timestamp RecordedAt { get; init; }
 
     /// <summary>
     /// True for a change of capital, adjusted in <see cref="PriceAdjustment.Capital"/> series; false for a cash
     /// distribution.
     /// </summary>
     public abstract bool IsCapitalChange { get; }
+
+    /// <summary>
+    /// The factor applied to volumes before the ex-date: the number of shares that one share became, 4 for a 4:1 split;
+    /// 1 for an action that leaves the shares held as they are.
+    /// </summary>
+    public virtual decimal VolumeFactor
+        => 1m;
+
+    /// <summary>True when a series adjusted for <paramref name="adjustment"/> takes this action into account.</summary>
+    public bool IsAdjustedIn(PriceAdjustment adjustment)
+        => adjustment == PriceAdjustment.TotalReturn || (adjustment == PriceAdjustment.Capital && IsCapitalChange);
 
     /// <summary>
     /// The factor applied to prices before the ex-date, so that they compare with prices after it; false when the
@@ -50,6 +61,16 @@ public abstract record CorporateAction
     {
         ArgumentNullException.ThrowIfNull(other);
         return GetType() == other.GetType() && Instrument == other.Instrument && ExDate == other.ExDate;
+    }
+
+    /// <summary>
+    /// True when the two records say the same of the same action, whenever each was recorded: the later one then brings
+    /// nothing new.
+    /// </summary>
+    public bool HasSameTermsAs(CorporateAction other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Equals(other with { RecordedAt = RecordedAt });
     }
 
     /// <summary>The factor (close − value detached) / close, when both are known and the result is positive.</summary>

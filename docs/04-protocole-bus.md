@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 13 (22/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, files bornées de bout en bout, mesures (§10), chargement de l'historique par symbole (§11), référentiel d'instruments (§12). |
+| **Statut** | Version 14 (22/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, files bornées de bout en bout, mesures (§10), chargement de l'historique par symbole (§11), référentiel d'instruments, splits et dividendes (§12). |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -400,6 +400,7 @@ Déroulement :
 
 1. L'émetteur s'abonne à `history.load.<LoadId>.*`, puis envoie la commande. Un écran qui suit tous les chargements s'abonne à `history.load.*.*`.
 2. Le Host répond aussitôt : acceptée, ou refusée avec la raison (type de données inconnu, nom de source invalide, symbole mal écrit, absent du référentiel ou d'une autre période, instrument inexistant sur ces jours, dernier jour avant le premier, plus de 11 000 jours, identifiant déjà en cours, Host en arrêt). Le chargement se poursuit en arrière-plan.
+   Pour une action ou un ETF, le Host met d'abord à jour les splits et dividendes, sauf si la source a répondu depuis moins d'un jour, et l'annonce par `CorporateActionsUpdated` (§12), l'identifiant étant le `LoadId`. Un échec n'empêche pas le chargement.
 3. **Un événement par jour prêt** (décision du 21/12/2026) : d'abord les jours déjà enregistrés complets, puis chaque jour téléchargé, dans l'ordre, dès qu'il est écrit. Un consommateur peut lire un jour dès son événement, sans attendre la fin. Un jour pas encore commencé n'est jamais annoncé ; un jour non réglé est annoncé incomplet.
 4. Un `HistoryLoadFinished` clôt le chargement. En cas d'échec, il nomme les jours manquants ; les jours déjà annoncés restent lisibles. Un chargement en cours à l'arrêt du Host se clôt `Interrupted`.
 
@@ -419,10 +420,14 @@ Le Host est le **seul écrivain** du référentiel ([02-architecture.md](02-arch
 | 503 | `InstrumentSearchResult` | réponse | `Instruments` (liste : `InstrumentId`, symbole, nom), `TotalCount` (trouvés en tout) |
 | 510 | `ImportInstruments` | commande | `ImportId` (`Guid`, choisi par l'émetteur), `Request` (symbole ou famille : `EQ:AAPL.US`, `FUT:ES`, `OPT:SPXW`), `Source` (nullable s'il n'y a qu'un fournisseur) |
 | 511 | `InstrumentImportFinished` | événement | `ImportId`, `Request`, `Outcome` (`Succeeded`, `SomeRefused`, `ProviderFailed`, `Interrupted`, `Failed`), `Reason` (nullable), nombres d'instruments importés, complétés, déjà connus et refusés, `Refused` (les 100 premiers, avec leur raison), `Warnings` |
+| 520 | `UpdateCorporateActions` | commande | `UpdateId` (`Guid`, choisi par l'émetteur), `Symbol`, `SymbolDay` (nullable, aujourd'hui par défaut), `Source` (nullable s'il n'y a qu'un fournisseur), `OnlyIfOutdated` (vrai : ne rien demander si la source a répondu depuis moins d'un jour) |
+| 521 | `CorporateActionsUpdated` | événement | `UpdateId` (ou le `LoadId` du chargement), `Instrument`, `Symbol` (le dernier), `Outcome` (`Succeeded`, `UpToDate`, `ProviderFailed`, `Interrupted`, `Failed`), `Reason` (nullable), nombres d'OST ajoutées, corrigées et retirées, `Warnings` |
 
-Sujets (`ReferenceTopics`) : `reference.resolve`, `reference.search`, `reference.import`, et `reference.import.<ImportId>.finished` pour la fin d'un import. Un écran qui affiche le référentiel s'abonne à `reference.import.*.finished`.
+Sujets (`ReferenceTopics`) : `reference.resolve`, `reference.search`, `reference.import`, et `reference.import.<ImportId>.finished` pour la fin d'un import. Un écran qui affiche le référentiel s'abonne à `reference.import.*.finished`. Pour les splits et dividendes : `reference.actions`, et `reference.actions.<UpdateId>.updated` pour la fin d'une mise à jour.
 
 Un import se déroule comme un chargement (§11) : l'émetteur s'abonne à la fin, envoie la commande, reçoit aussitôt l'acquittement ou le refus (demande mal écrite, fournisseur absent, identifiant déjà en cours, Host en arrêt), puis la fin. Un chargement d'historique n'importe jamais un instrument de lui-même : un symbole inconnu est refusé (décision du 22/12/2026).
+
+Une mise à jour des splits et dividendes (`UpdateCorporateActions`) se déroule de même. Elle est refusée d'emblée pour un instrument qui n'est ni une action ni un ETF, ou qui n'a pas de code chez la source. Le Host suit le même traitement pour la commande et pour un chargement d'historique (`CorporateActionUpdateRunner`).
 
 ---
 

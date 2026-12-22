@@ -45,6 +45,21 @@ public sealed class ReferenceMessageTests
     }
 
     [Fact]
+    public void Update_of_corporate_actions_round_trips_from_the_command_to_its_end()
+    {
+        AssertRoundTrips(new UpdateCorporateActions(_importId, "EQ:AAPL.US", null, null, false));
+        AssertRoundTrips(new UpdateCorporateActions(_importId, "EQ:FB.US", new DateOnly(2021, 6, 1), "MASSIVE", true));
+
+        var updated = RoundTrip(new CorporateActionsUpdated(
+            _importId, new InstrumentId(1842), "EQ:AAPL.US", CorporateActionUpdateOutcome.Succeeded, null, 3, 2, 1, ["Left out."]));
+
+        Assert.Equal((3, 2, 1), (updated.AddedCount, updated.CorrectedCount, updated.WithdrawnCount));
+        Assert.Equal(CorporateActionUpdateOutcome.Succeeded, updated.Outcome);
+        Assert.Equal(["Left out."], updated.Warnings);
+        Assert.Equal("reference.actions.5d1e8f5c0f8e4a9e9f5b1d2e3f4a5b6c.updated", ReferenceTopics.CorporateActionsUpdated(_importId));
+    }
+
+    [Fact]
     public void End_of_an_import_is_on_a_topic_named_after_it()
         => Assert.Equal("reference.import.5d1e8f5c0f8e4a9e9f5b1d2e3f4a5b6c.finished", ReferenceTopics.ImportFinished(_importId));
 

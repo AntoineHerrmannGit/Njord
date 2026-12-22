@@ -61,6 +61,14 @@ public sealed class HistoryDay<TEvent>
     /// <summary>The events, in time order; empty when nothing happened that day.</summary>
     public ReadOnlyMemory<TEvent> Events { get; }
 
+    #region Adjusting for corporate actions
+
+    /// <summary>The same day with <paramref name="adjusted"/> in place of its events, one for one, for a reading only.</summary>
+    internal HistoryDay<TEvent> WithAdjusted(ReadOnlyMemory<TEvent> adjusted)
+        => new(this, adjusted);
+
+    #endregion
+
     #region Trimming to a period
 
     /// <summary>

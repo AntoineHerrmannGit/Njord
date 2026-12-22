@@ -187,7 +187,7 @@ public sealed class HistoryLoadOverBusTests : IAsyncDisposable
     {
         await File.WriteAllTextAsync(Path.Combine(_folder, "secrets.json"), """{ "massive.api_key": "free-plan-key" }""", TestContext.Current.CancellationToken);
         await ReferenceSamples.WriteEquitiesAsync(Path.Combine(_folder, "data"), equities, TestContext.Current.CancellationToken);
-        var builder = HostComposition.CreateBuilder([]);
+        var builder = HostComposition.CreateBuilder([], [new KeyValuePair<string, string?>("Njord:Plugins:massive:CallsPerMinute", "100")]);
         builder.Configuration.AddInMemoryCollection([
             new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath),
             new KeyValuePair<string, string?>("Njord:Data:Folder", Path.Combine(_folder, "data")),

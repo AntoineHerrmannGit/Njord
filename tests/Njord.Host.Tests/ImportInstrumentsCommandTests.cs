@@ -37,7 +37,7 @@ public sealed class ImportInstrumentsCommandTests : IDisposable
         var exitCode = await RunAsync("--source", "OTHER", "EQ:AAPL.US");
 
         Assert.Equal(ImportInstrumentsCommand.Misused, exitCode);
-        Assert.Contains("No provider of reference data for OTHER; installed: MASSIVE.", _output.ToString(), StringComparison.Ordinal);
+        Assert.Contains("No provider of reference data for 'OTHER'; installed: MASSIVE.", _output.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class ImportInstrumentsCommandTests : IDisposable
 
         Assert.Equal(ImportInstrumentsCommand.Misused, exitCode);
         var output = _output.ToString();
-        Assert.Contains("no provider of reference data is installed", output, StringComparison.Ordinal);
+        Assert.Contains("No provider of reference data is installed", output, StringComparison.Ordinal);
         Assert.Contains("Plugin left out: ", output, StringComparison.Ordinal);
         Assert.Contains("\"SPXW\": \"I:SPX\"", output, StringComparison.Ordinal);
     }
