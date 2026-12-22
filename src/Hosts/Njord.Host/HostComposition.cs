@@ -11,6 +11,7 @@ using Njord.Domain.Time;
 using Njord.Platform;
 using Njord.Plugins;
 using Njord.Reference;
+using Njord.Reference.CorporateActions;
 using Njord.Storage;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
@@ -63,13 +64,15 @@ public static class HostComposition
             .AddInstrumentReference()
             .AddFileSecrets(data)
             .AddSharedHttpClient()
-            .AddMarketDataHistory()
+            .AddMarketDataHistory(data)
             .AddPlugins(builder.Configuration, Process);
         builder.Services.AddHostedService<BusRouterService>();
         builder.Services.AddHostedService<PluginReportService>();
         builder.Services.AddSingleton<HistoryLoadPlanner>();
         builder.Services.AddHostedService<HistoryLoadService>();
         builder.Services.AddHostedService<InstrumentReferenceService>();
+        builder.Services.AddSingleton<CorporateActionUpdateRunner>();
+        builder.Services.AddHostedService<CorporateActionService>();
         return builder;
     }
 
@@ -87,6 +90,14 @@ public static class HostComposition
         ArgumentNullException.ThrowIfNull(host);
         var today = DayRange.DayOf(host.Services.GetRequiredService<IClock>().Now);
         return (host.Services.GetRequiredService<InstrumentImport>(), today);
+    }
+
+    /// <summary>The update of corporate actions of <paramref name="host"/>, its reference, and the day it is, by its clock.</summary>
+    public static (CorporateActionUpdate Update, InstrumentReference Reference, DateOnly Today) CorporateActionsOf(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var today = DayRange.DayOf(host.Services.GetRequiredService<IClock>().Now);
+        return (host.Services.GetRequiredService<CorporateActionUpdate>(), host.Services.GetRequiredService<InstrumentReference>(), today);
     }
 
     /// <summary>The plugins <paramref name="host"/> left out, and why, for a command that has no log.</summary>

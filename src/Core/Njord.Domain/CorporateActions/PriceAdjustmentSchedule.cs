@@ -10,11 +10,19 @@ namespace Njord.Domain.CorporateActions;
 /// </summary>
 public sealed class PriceAdjustmentSchedule
 {
-    /// <summary>Creates a schedule.</summary>
+    private readonly DateOnly? _referenceDay;
+
+    /// <summary>Creates a schedule whose latest prices stay as traded.</summary>
     public PriceAdjustmentSchedule(IReadOnlyList<AdjustmentFactor> factors)
+        : this(factors, null)
+    {
+    }
+
+    private PriceAdjustmentSchedule(IReadOnlyList<AdjustmentFactor> factors, DateOnly? referenceDay)
     {
         ArgumentNullException.ThrowIfNull(factors);
         Factors = new ReadOnlyCollection<AdjustmentFactor>([.. factors.OrderBy(factor => factor.ExDate)]);
+        _referenceDay = referenceDay;
     }
 
     /// <summary>A schedule without adjustment: raw prices.</summary>
@@ -46,16 +54,14 @@ public sealed class PriceAdjustmentSchedule
         var missing = new List<CorporateAction>();
         foreach (var action in actions)
         {
-            var included = adjustment == PriceAdjustment.TotalReturn
-                || (adjustment == PriceAdjustment.Capital && action.IsCapitalChange);
-            if (!included)
+            if (!action.IsAdjustedIn(adjustment))
             {
                 continue;
             }
 
             if (action.TryGetPriceFactor(pricesOf(action), out var factor))
             {
-                factors.Add(new AdjustmentFactor(action.ExDate, factor));
+                factors.Add(new AdjustmentFactor(action.ExDate, factor, action.VolumeFactor));
             }
             else
             {
@@ -67,33 +73,51 @@ public sealed class PriceAdjustmentSchedule
         return new PriceAdjustmentSchedule(factors);
     }
 
-    /// <summary>The product of the factors of the actions whose ex-date is after <paramref name="day"/>.</summary>
-    public decimal CumulativeFactorOn(DateOnly day)
+    /// <summary>
+    /// The same factors, brought to <paramref name="referenceDay"/>, whose prices then stay as traded: the prices after
+    /// it are adjusted the other way.
+    /// </summary>
+    public PriceAdjustmentSchedule RelativeTo(DateOnly referenceDay)
+        => new(Factors, referenceDay);
+
+    /// <summary>What multiplies the prices and volumes of <paramref name="day"/>.</summary>
+    public DayAdjustment AdjustmentOn(DateOnly day)
     {
-        var cumulative = 1m;
-        foreach (var factor in Factors)
+        var product = ProductAfter(day);
+        if (_referenceDay is null)
         {
-            if (factor.ExDate > day)
-            {
-                cumulative *= factor.Factor;
-            }
+            return product;
         }
 
-        return cumulative;
+        var reference = ProductAfter(_referenceDay.Value);
+        return new DayAdjustment(product.PriceFactor / reference.PriceFactor, product.VolumeFactor / reference.VolumeFactor);
     }
+
+    /// <summary>What multiplies the prices of <paramref name="day"/>: the product of the factors of the actions after it.</summary>
+    public decimal CumulativeFactorOn(DateOnly day)
+        => AdjustmentOn(day).PriceFactor;
 
     /// <summary>
     /// <paramref name="price"/> observed on <paramref name="day"/>, adjusted and rounded to the price scale (10⁻⁹, half
     /// away from zero); an undefined price stays undefined.
     /// </summary>
     public Price Adjust(Price price, DateOnly day)
+        => AdjustmentOn(day).ApplyTo(price);
+
+    /// <summary>The products of the factors of the actions whose ex-date is after <paramref name="day"/>.</summary>
+    private DayAdjustment ProductAfter(DateOnly day)
     {
-        if (!price.IsDefined)
+        var price = 1m;
+        var volume = 1m;
+        foreach (var factor in Factors)
         {
-            return price;
+            if (factor.ExDate > day)
+            {
+                price *= factor.Factor;
+                volume *= factor.VolumeFactor;
+            }
         }
 
-        var adjusted = Math.Round(price.ToDecimal() * CumulativeFactorOn(day), 9, MidpointRounding.AwayFromZero);
-        return Price.FromDecimal(adjusted);
+        return new DayAdjustment(price, volume);
     }
 }

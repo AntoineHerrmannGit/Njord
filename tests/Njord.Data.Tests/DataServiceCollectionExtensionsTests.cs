@@ -1,5 +1,7 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Njord.Composition;
+using Njord.Data.Adjustment;
 using Njord.Data.Caching;
 using Njord.Data.History;
 using Njord.Data.Sources;
@@ -8,6 +10,7 @@ using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
 using Njord.Reference;
+using Njord.Reference.CorporateActions;
 using static Njord.Data.Tests.MarketDataSamples;
 
 namespace Njord.Data.Tests;
@@ -26,12 +29,14 @@ public sealed class DataServiceCollectionExtensionsTests
         services.AddSingleton<IClock>(clock);
         services.AddSingleton<IHistoricalDataProvider>(provider);
         services.AddSingleton<IReferenceDataStore>(new InMemoryReferenceDataStore([Apple()]));
+        services.AddSingleton<ICorporateActionStore>(new InMemoryCorporateActionStore());
         services.AddInstrumentReference();
 
-        services.AddMarketDataHistory();
+        services.AddMarketDataHistory(new ConfigurationBuilder().Build());
 
         using var container = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
         Assert.NotNull(container.GetRequiredService<HistoricalDataService>());
+        Assert.NotNull(container.GetRequiredService<AdjustedHistoryReader>());
         Assert.True(container.GetRequiredService<IServiceFactory<DataSource, IHistoricalDataProvider>>().TryGet(Polygon, out var found));
         Assert.Same(provider, found);
         var code = await container.GetRequiredService<IProviderCodes>().FindCodeAsync(new InstrumentId(1842), Polygon, _monday, TestContext.Current.CancellationToken);

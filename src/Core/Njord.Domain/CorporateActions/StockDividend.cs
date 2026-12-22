@@ -19,10 +19,14 @@ public sealed record StockDividend : CorporateAction
     public override bool IsCapitalChange
         => true;
 
+    /// <summary>Shares after the dividend over shares held, e.g. 21/20 for 1:20.</summary>
+    public override decimal VolumeFactor
+        => ((decimal)Ratio.Held + Ratio.Received) / Ratio.Held;
+
     /// <summary>Shares held over shares after the dividend, e.g. 20/21 for 1:20; needs no price.</summary>
     public override bool TryGetPriceFactor(AdjustmentPrices prices, out decimal factor)
     {
-        factor = (decimal)Ratio.Held / (Ratio.Held + Ratio.Received);
+        factor = Ratio.Held / ((decimal)Ratio.Held + Ratio.Received);
         return true;
     }
 

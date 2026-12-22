@@ -39,6 +39,6 @@ internal sealed class HistoryLoadPlanner
 
         var series = new SeriesKey(lookup.Entry.Id, command.Type, command.Source);
         var symbols = InstrumentPeriods.SymbolsOver(lookup.Entry, days.Value);
-        return (new HistoryLoad(command.LoadId, series, days.Value, symbols), null);
+        return (new HistoryLoad(command.LoadId, lookup.Entry, series, days.Value, symbols), null);
     }
 }

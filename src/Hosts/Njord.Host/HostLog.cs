@@ -47,4 +47,13 @@ internal static partial class HostLog
 
     [LoggerMessage(EventId = 3016, Level = LogLevel.Warning, Message = "Import {ImportId} rejected: {Reason}")]
     public static partial void InstrumentImportRejected(ILogger logger, Guid importId, string reason);
+
+    [LoggerMessage(EventId = 3017, Level = LogLevel.Information, Message = "Corporate actions {UpdateId} of {Symbol} from {Source}: {Outcome}, {AddedCount} added. {Reason}")]
+    public static partial void CorporateActionsUpdated(ILogger logger, Guid updateId, string symbol, DataSource source, CorporateActionUpdateOutcome outcome, int addedCount, string? reason);
+
+    [LoggerMessage(EventId = 3018, Level = LogLevel.Error, Message = "Update of corporate actions {UpdateId} failed.")]
+    public static partial void CorporateActionUpdateFailed(ILogger logger, Guid updateId, Exception exception);
+
+    [LoggerMessage(EventId = 3019, Level = LogLevel.Warning, Message = "Update of corporate actions {UpdateId} rejected: {Reason}")]
+    public static partial void CorporateActionUpdateRejected(ILogger logger, Guid updateId, string reason);
 }

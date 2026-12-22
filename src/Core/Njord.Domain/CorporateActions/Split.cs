@@ -27,6 +27,10 @@ public sealed record Split : CorporateAction
     public override bool IsCapitalChange
         => true;
 
+    /// <summary>The ratio, e.g. 4 for 4:1.</summary>
+    public override decimal VolumeFactor
+        => (decimal)Ratio.Received / Ratio.Held;
+
     /// <summary>The inverse of the ratio, e.g. 0.25 for 4:1; needs no price.</summary>
     public override bool TryGetPriceFactor(AdjustmentPrices prices, out decimal factor)
     {

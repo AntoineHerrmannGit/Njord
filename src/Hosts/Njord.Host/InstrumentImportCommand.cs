@@ -24,30 +24,7 @@ internal static class InstrumentImportCommand
             return $"'{command.Request}' is neither a Njord symbol, such as EQ:AAPL.US, nor a family, such as FUT:ES or OPT:AAPL.US.";
         }
 
-        var names = string.Join(", ", installed.Select(candidate => candidate.Name).Order(StringComparer.Ordinal));
-        if (installed.Count == 0)
-        {
-            return "No provider of reference data is installed; the log of the Host says which plugins were left out.";
-        }
-
-        if (command.Source is null)
-        {
-            if (installed.Count > 1)
-            {
-                return $"Several providers of reference data are installed ({names}): name one.";
-            }
-
-            source = installed.Single();
-            return null;
-        }
-
-        if (!DataSource.IsValidName(command.Source) || !installed.Contains(new DataSource(command.Source)))
-        {
-            return $"No provider of reference data for '{command.Source}'; installed: {names}.";
-        }
-
-        source = new DataSource(command.Source);
-        return null;
+        return SourceChoice.FindRejection(command.Source, installed, "reference data", out source);
     }
 
     /// <summary>The end of <paramref name="command"/>, as <paramref name="report"/> tells it.</summary>

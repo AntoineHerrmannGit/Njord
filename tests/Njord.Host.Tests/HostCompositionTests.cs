@@ -93,7 +93,7 @@ public sealed class HostCompositionTests : IDisposable
         var running = host.Services.GetServices<IHostedService>().Select(service => service.GetType().Name);
 
         // Then each is there
-        Assert.Equal(["BusRouterService", "PluginReportService", "HistoryLoadService", "InstrumentReferenceService"], running);
+        Assert.Equal(["BusRouterService", "PluginReportService", "HistoryLoadService", "InstrumentReferenceService", "CorporateActionService"], running);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Njord.Data.History;
 using Njord.Reference;
+using Njord.Reference.CorporateActions;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
 using Njord.Storage.Reference;
@@ -28,7 +29,7 @@ public static class StorageServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the <see cref="IReferenceDataStore"/> of JSON files under <c>reference/</c> in the data folder named in
+    /// Registers the <see cref="IReferenceDataStore"/> and the <see cref="ICorporateActionStore"/> of JSON files under <c>reference/</c> in the data folder named in
     /// <paramref name="section"/>; nothing is created on disk before the first instrument registered.
     /// </summary>
     /// <param name="services">The services of the process.</param>
@@ -39,6 +40,7 @@ public static class StorageServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(section);
         AddDataFolder(services, section);
         services.AddSingleton<IReferenceDataStore, JsonReferenceDataStore>();
+        services.AddSingleton<ICorporateActionStore, JsonCorporateActionStore>();
         return services;
     }
 

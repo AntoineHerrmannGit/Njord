@@ -24,6 +24,20 @@ public sealed record NjordSymbol
     /// <summary>The whole symbol, such as <c>EQ:AAPL.US</c>.</summary>
     public string Text { get; }
 
+    /// <summary>The country of the listing of a share or a fund, such as <c>US</c>; null for the other classes.</summary>
+    public string? Country
+    {
+        get
+        {
+            if (Class != NjordSymbolClass.Equity && Class != NjordSymbolClass.Etf)
+            {
+                return null;
+            }
+
+            return Text[(Text.LastIndexOf('.') + 1)..];
+        }
+    }
+
     /// <summary>Reads a symbol written in its single spelling.</summary>
     /// <exception cref="ArgumentException"><paramref name="text"/> is not a Njord symbol.</exception>
     public static NjordSymbol Parse(string text)
