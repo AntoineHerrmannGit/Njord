@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Connector, loaded at runtime: the government rate curves published by the Federal Reserve, the US Treasury and
+       the ECB, free and without key (DATA-11, architecture §7.2). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Connector.OfficialRates</RootNamespace>
+    <Version>0.1.0</Version>
+    <!-- Built to be loaded in its own context: its dependencies are listed in its deps.json. -->
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Njord.Connector.OfficialRates.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
+    <ProjectReference Include="..\..\Core\Njord.Plugins.Abstractions\Njord.Plugins.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

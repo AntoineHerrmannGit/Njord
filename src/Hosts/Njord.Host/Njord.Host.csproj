@@ -26,6 +26,7 @@
   <!-- Plugins shipped in plugins/, built first but never referenced: the Host loads them at runtime (ADR-011). -->
   <ItemGroup>
     <ProjectReference Include="..\..\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />
+    <ProjectReference Include="..\..\Plugins\Njord.Connector.OfficialRates\Njord.Connector.OfficialRates.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />
   </ItemGroup>
 
   <ItemGroup>

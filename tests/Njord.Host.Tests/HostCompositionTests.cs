@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Njord.Composition;
 using Njord.Data.History;
+using Njord.Data.Rates;
 using Njord.Data.Sources;
 using Njord.Domain.MarketData;
 using Njord.Plugins;
@@ -30,6 +31,24 @@ public sealed class HostCompositionTests : IDisposable
         Assert.Equal("plugin:massive", AssemblyLoadContext.GetLoadContext(provider.GetType().Assembly)!.Name);
         Assert.Empty(host.Services.GetRequiredService<PluginLoadReport>().Failures);
         Assert.NotNull(host.Services.GetRequiredService<HistoricalDataService>());
+    }
+
+    [Fact]
+    public void Default_rate_curves_shipped_have_a_provider()
+    {
+        // Given a Host with the settings and the plugins shipped
+        using var host = BuildHost();
+
+        // When the curves meant by the euro and the dollar are looked for among the providers
+        var providers = host.Services.GetRequiredService<IServiceFactory<RateCurveId, IRateCurveProvider>>();
+        var reader = host.Services.GetRequiredService<RateCurveReader>();
+
+        // Then each has one, from the plugin of the official rates
+        foreach (var currency in new[] { "EUR", "USD" })
+        {
+            Assert.True(providers.TryGet(reader.DefaultCurveOf(new Domain.Instruments.Currency(currency))!.Value, out var provider));
+            Assert.Equal("plugin:official-rates", AssemblyLoadContext.GetLoadContext(provider.GetType().Assembly)!.Name);
+        }
     }
 
     [Fact]

@@ -12,6 +12,7 @@
   <!-- The Massive connector, shipped in plugins/ as the Host ships it. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />
+    <ProjectReference Include="..\..\src\Plugins\Njord.Connector.OfficialRates\Njord.Connector.OfficialRates.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />
   </ItemGroup>
 
   <ItemGroup>
