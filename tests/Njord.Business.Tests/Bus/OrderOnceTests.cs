@@ -107,7 +107,9 @@ public sealed class OrderOnceTests : IAsyncDisposable
     private async Task StartHostAsync()
     {
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath)]);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath),
+            new KeyValuePair<string, string?>("Njord:Data:Folder", _socketPath + "-data")]);
         _host = builder.Build();
         await _host.StartAsync(TestContext.Current.CancellationToken);
         _link = new CuttableLink(_socketPath);

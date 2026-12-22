@@ -96,6 +96,7 @@ public sealed class MissedQuotesTests : IAsyncDisposable
         var builder = HostComposition.CreateBuilder([]);
         builder.Configuration.AddInMemoryCollection([
             new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath),
+            new KeyValuePair<string, string?>("Njord:Data:Folder", _socketPath + "-data"),
             new KeyValuePair<string, string?>($"{HostComposition.BusSection}:ReplayMaximumEventsPerTopic", replayEventsPerTopic.ToString(System.Globalization.CultureInfo.InvariantCulture))]);
         _host = builder.Build();
         await _host.StartAsync(TestContext.Current.CancellationToken);

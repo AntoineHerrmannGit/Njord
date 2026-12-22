@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Njord.Bus.Sockets;
 using Njord.Contracts.History;
 using Njord.Contracts.Reference;
+using Njord.Data.Rates;
 using Njord.Domain.MarketData;
 
 namespace Njord.Host;
@@ -56,4 +57,13 @@ internal static partial class HostLog
 
     [LoggerMessage(EventId = 3019, Level = LogLevel.Warning, Message = "Update of corporate actions {UpdateId} rejected: {Reason}")]
     public static partial void CorporateActionUpdateRejected(ILogger logger, Guid updateId, string reason);
+
+    [LoggerMessage(EventId = 3020, Level = LogLevel.Information, Message = "Rate curve {Curve}: {AddedCount} days added, {RevisedCount} revised, up to {LastDay}.")]
+    public static partial void RateCurveUpdated(ILogger logger, RateCurveId curve, int addedCount, int revisedCount, DateOnly? lastDay);
+
+    [LoggerMessage(EventId = 3021, Level = LogLevel.Warning, Message = "Rate curve {Curve} not updated, asked again in an hour: {Reason}")]
+    public static partial void RateCurveNotUpdated(ILogger logger, RateCurveId curve, string reason);
+
+    [LoggerMessage(EventId = 3022, Level = LogLevel.Error, Message = "Update of the rate curve {Curve} failed.")]
+    public static partial void RateCurveUpdateFailed(ILogger logger, RateCurveId curve, Exception exception);
 }

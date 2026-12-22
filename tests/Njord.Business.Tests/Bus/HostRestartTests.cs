@@ -111,7 +111,9 @@ public sealed class HostRestartTests : IAsyncDisposable
     private async Task<IHost> StartHostAsync()
     {
         var builder = HostComposition.CreateBuilder([]);
-        builder.Configuration.AddInMemoryCollection([new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath)]);
+        builder.Configuration.AddInMemoryCollection([
+            new KeyValuePair<string, string?>($"{HostComposition.BusSection}:SocketPath", _socketPath),
+            new KeyValuePair<string, string?>("Njord:Data:Folder", _socketPath + "-data")]);
         var host = builder.Build();
         _hosts.Add(host);
         await host.StartAsync(TestContext.Current.CancellationToken);

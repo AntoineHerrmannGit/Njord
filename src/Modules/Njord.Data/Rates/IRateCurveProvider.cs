@@ -15,7 +15,7 @@ public interface IRateCurveProvider : IKeyedService<RateCurveId>
     /// The days published since <paramref name="from"/> included, or all of them when it is null. A source that
     /// publishes its whole history at once may answer with earlier days too, which reveals their revisions.
     /// </summary>
-    /// <param name="from">The first day wanted: usually the last one recorded, so that there is always an answer.</param>
+    /// <param name="from">The first day wanted: usually some days before the last one recorded, so that there is always an answer.</param>
     /// <param name="cancellationToken">Cancels the download.</param>
     Task<RateCurveResponse> FetchAsync(DateOnly? from, CancellationToken cancellationToken);
 }

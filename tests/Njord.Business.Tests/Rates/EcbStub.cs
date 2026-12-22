@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 
 namespace Njord.Business.Tests.Rates;
@@ -6,6 +7,12 @@ namespace Njord.Business.Tests.Rates;
 internal sealed class EcbStub : HttpMessageHandler
 {
     private string _file = string.Empty;
+
+    /// <summary>The addresses asked, in order.</summary>
+    public ConcurrentQueue<string> Asked { get; } = [];
+
+    /// <summary>One count for each answer given, to wait for them.</summary>
+    public SemaphoreSlim Answers { get; } = new(0);
 
     /// <summary>True when the service does not answer.</summary>
     public bool IsDown { get; set; }
@@ -20,11 +27,18 @@ internal sealed class EcbStub : HttpMessageHandler
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        if (IsDown || request.RequestUri!.Host != "data-api.ecb.europa.eu")
-        {
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.GatewayTimeout));
-        }
+        Asked.Enqueue(request.RequestUri!.AbsoluteUri);
+        var isServed = !IsDown && request.RequestUri.Host == "data-api.ecb.europa.eu";
+        var response = isServed
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_file) }
+            : new HttpResponseMessage(HttpStatusCode.GatewayTimeout);
+        Answers.Release();
+        return Task.FromResult(response);
+    }
 
-        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(_file) });
+    protected override void Dispose(bool disposing)
+    {
+        Answers.Dispose();
+        base.Dispose(disposing);
     }
 }

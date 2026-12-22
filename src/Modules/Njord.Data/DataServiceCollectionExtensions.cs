@@ -46,9 +46,9 @@ public static class DataServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the <see cref="RateCurveReader"/>, with the default curve of each currency, and the factory that picks the
-    /// <see cref="IRateCurveProvider"/> of a curve among those registered by the connectors. The process also registers
-    /// an <see cref="IRateCurveStore"/>.
+    /// Registers the <see cref="RateCurveReader"/>, with the default curve of each currency, and the
+    /// <see cref="RateCurveUpdate"/> from the <see cref="IRateCurveProvider"/> registered by the connectors. The process also registers
+    /// an <see cref="IRateCurveStore"/> and a clock.
     /// </summary>
     /// <param name="services">The services of the process.</param>
     /// <param name="section">The section <c>Njord:Data</c> of the configuration.</param>
@@ -59,6 +59,7 @@ public static class DataServiceCollectionExtensions
         services.Configure<RateCurveOptions>(section);
         services.AddKeyedServiceFactory<RateCurveId, IRateCurveProvider>();
         services.AddSingleton<RateCurveReader>();
+        services.AddSingleton<RateCurveUpdate>();
         return services;
     }
 }
