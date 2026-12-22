@@ -49,7 +49,7 @@ internal static class MassiveOptionReference
         }
 
         var isIndexRoot = !chain.Root.Contains('.', StringComparison.Ordinal);
-        var underlying = isIndexRoot ? MassiveSymbols.IndexTicker(calls.IndexOfOptionRoot(massiveRoot)) : massiveRoot.TrimEnd("0123456789".ToCharArray());
+        var underlying = isIndexRoot ? calls.IndexOfOptionRoot(massiveRoot) : massiveRoot.TrimEnd("0123456789".ToCharArray());
         var address = $"v3/reference/options/contracts?underlying_ticker={Uri.EscapeDataString(underlying)}&as_of={MassiveReferenceJson.DayText(day)}&limit={PageSize}";
         var answer = await calls.GetAllPagesAsync(address, MassiveOptionContract.Read, cancellationToken).ConfigureAwait(false);
         if (answer.Failure is not null)
@@ -59,7 +59,7 @@ internal static class MassiveOptionReference
 
         var skipped = new SkippedItems();
         var descriptions = new List<InstrumentDescription>();
-        foreach (var contract in answer.Value!.Where(candidate => MassiveSymbols.RootOfOptionTicker(candidate.Ticker) == massiveRoot))
+        foreach (var contract in answer.Value!.Where(candidate => MassiveSymbols.RootOfOptionTicker(candidate.Ticker) == massiveRoot && candidate.IsIndexOption == isIndexRoot))
         {
             var symbol = SymbolOf(contract);
             if (symbol is null)

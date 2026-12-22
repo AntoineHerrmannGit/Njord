@@ -1,13 +1,12 @@
 using System.Text.Json;
 using Njord.Domain.MarketData;
-using Njord.Domain.Numerics;
 using Njord.Domain.Time;
 
 namespace Njord.Connector.Massive.Datasets;
 
 /// <summary>
-/// Best bids and offers, <c>GET /v3/quotes/{ticker}</c>, in the order of the consolidated tape. Massive gives a price of
-/// zero for an empty side; Njord makes it undefined, with no size.
+/// Best bids and offers, <c>GET /v3/quotes/{ticker}</c>, in the order of the consolidated tape, for shares, funds, options
+/// and currencies. The quotes of currencies have no size at Massive: it is zero.
 /// </summary>
 internal sealed class QuotesDataset : IMassiveDataset<Quote>
 {
@@ -21,33 +20,9 @@ internal sealed class QuotesDataset : IMassiveDataset<Quote>
         => TickPages.First("v3/quotes", code, from, until);
 
     public MassivePage<Quote> ReadPage(JsonElement page, SeriesKey series)
-    {
-        var quotes = new List<Quote>();
-        foreach (var result in MassiveJson.Results(page))
-        {
-            var time = MassiveJson.ReadNanoseconds(result, "sip_timestamp");
-            var bid = MassiveJson.ReadPriceOrUndefinedIfZero(result, "bid_price");
-            var ask = MassiveJson.ReadPriceOrUndefinedIfZero(result, "ask_price");
-            quotes.Add(new Quote(
-                series.Instrument,
-                time,
-                time,
-                bid,
-                SizeOfSide(bid, result, "bid_size"),
-                ask,
-                SizeOfSide(ask, result, "ask_size")));
-        }
+        => QuotePages.Read(page, series, TimeFieldOf);
 
-        return new MassivePage<Quote>(quotes, MassiveJson.NextPage(page));
-    }
-
-    private static Quantity SizeOfSide(Price price, JsonElement result, string field)
-    {
-        if (!price.IsDefined)
-        {
-            return Quantity.Zero;
-        }
-
-        return MassiveJson.ReadQuantity(result, field);
-    }
+    /// <summary>The quotes of currencies come from no tape: their time is the one of the bank or venue that gave them.</summary>
+    private static string TimeFieldOf(JsonElement result)
+        => result.TryGetProperty("sip_timestamp", out _) ? "sip_timestamp" : "participant_timestamp";
 }

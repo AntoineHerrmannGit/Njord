@@ -9,6 +9,6 @@ namespace Njord.Data.Sources;
 /// </summary>
 public interface IProviderCodes
 {
-    /// <summary>The code of <paramref name="instrument"/> at <paramref name="source"/> on <paramref name="day"/>; null if none.</summary>
-    Task<string?> FindCodeAsync(InstrumentId instrument, DataSource source, DateOnly day, CancellationToken cancellationToken);
+    /// <summary>The code and the class of <paramref name="instrument"/> at <paramref name="source"/> on <paramref name="day"/>; null if none.</summary>
+    Task<ProviderCode?> FindCodeAsync(InstrumentId instrument, DataSource source, DateOnly day, CancellationToken cancellationToken);
 }

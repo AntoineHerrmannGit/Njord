@@ -18,6 +18,7 @@ public sealed class MassiveHistoryTests : IDisposable
 {
     private static readonly DataSource _massive = new("MASSIVE");
     private static readonly InstrumentId _apple = new(1842);
+    private static readonly InstrumentId _gold = new(2025);
     private static readonly SeriesKey _appleMinutes = new(_apple, MarketDataType.Bars(BarPeriod.OneMinute), _massive);
     private static readonly DateOnly _monday = new(2026, 12, 14);
     private static readonly DateOnly _friday = new(2026, 12, 18);
@@ -32,7 +33,7 @@ public sealed class MassiveHistoryTests : IDisposable
     public MassiveHistoryTests()
     {
         _http = new HttpClient(_stub);
-        _reference = new InstrumentReference(new InMemoryReferenceDataStore([ReferenceSamples.Apple(_apple, "AAPL")]));
+        _reference = new InstrumentReference(new InMemoryReferenceDataStore([ReferenceSamples.Apple(_apple, "AAPL"), ReferenceSamples.GoldApril2025(_gold)]));
         var codes = new ReferenceProviderCodes(_reference);
         var massive = new MassiveHistoricalDataProvider(new MassiveConnection(_http, MassiveOptions.FreePlan, _keys, _clock), codes);
         _history = new HistoricalDataService(new InMemoryMarketDataStore(), new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([massive]), new NoMarketDataCache(), _clock);
@@ -79,6 +80,32 @@ public sealed class MassiveHistoryTests : IDisposable
         Assert.Equal(ProviderFailureReason.Unauthorized, result.Failure.ProviderFailure!.Reason);
         Assert.Contains("massive.api_key", result.Failure.ProviderFailure.Message, StringComparison.Ordinal);
         Assert.Equal(0, _stub.Calls);
+    }
+
+    [Fact]
+    public async Task Bars_of_a_future_come_from_the_futures_market_not_from_the_shares()
+    {
+        // Given the gold future of April 2025, traded on March 10th, 2025, and nothing under its ticker among the shares
+        _keys.Add("massive.api_key", "free-plan-key");
+        var day = new DateOnly(2025, 3, 10);
+        _stub.PublishFutureBar(DayRange.StartOf(day) + TimeSpanNs.FromSeconds(14 * 3_600), 2904.2m, 412);
+
+        // When a researcher reads its minute bars of the day
+        var goldMinutes = new SeriesKey(_gold, MarketDataType.Bars(BarPeriod.OneMinute), _massive);
+        var result = await _history.GetAsync<Bar>(goldMinutes, DayRange.StartOf(day), DayRange.StartOf(day.AddDays(1)), TestContext.Current.CancellationToken);
+
+        // Then the bar is there, with its volume in contracts: the day is not taken for an empty one
+        Assert.True(result.IsSuccess, result.Failure?.ProviderFailure?.Message);
+        var bars = new List<Bar>();
+        await foreach (var stored in result.Days.WithCancellation(TestContext.Current.CancellationToken))
+        {
+            bars.AddRange(stored.Events.ToArray());
+        }
+
+        var bar = Assert.Single(bars);
+        Assert.Equal(Price.FromDecimal(2904.2m), bar.Close);
+        Assert.Equal(Quantity.FromDecimal(412m), bar.Volume);
+        Assert.Equal(["GCJ5"], _stub.Tickers);
     }
 
     private async Task<List<Bar>> ReadBarsAsync()

@@ -13,4 +13,10 @@ internal static class TickPages
         => string.Create(
             CultureInfo.InvariantCulture,
             $"{endpoint}/{Uri.EscapeDataString(code)}?timestamp.gte={from.Nanoseconds}&timestamp.lt={until.Nanoseconds}&order=asc&sort=timestamp&limit={PageSize}");
+
+    /// <summary>The same page of the endpoints of futures, which write the order as <c>timestamp.asc</c>.</summary>
+    public static string FirstOfFuture(string endpoint, string code, Timestamp from, Timestamp until)
+        => string.Create(
+            CultureInfo.InvariantCulture,
+            $"{endpoint}/{Uri.EscapeDataString(code)}?timestamp.gte={from.Nanoseconds}&timestamp.lt={until.Nanoseconds}&sort=timestamp.asc&limit={PageSize}");
 }

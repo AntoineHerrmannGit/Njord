@@ -6,7 +6,8 @@ namespace Njord.Connector.Massive.Reference;
 /// <summary>
 /// Describes a share or a fund of the United States, with its ticker history: <c>EQ:META.US</c> was <c>EQ:FB.US</c>
 /// until 2022-06-09, at Massive as in Njord. The history comes from an endpoint Massive calls experimental: when it
-/// fails, the current ticker alone is imported from the listing day, and a warning says so.
+/// fails, or contradicts the current ticker (it gives <c>BRK</c> for <c>BRK.B</c>), the current ticker alone is imported
+/// from the listing day, and a warning says so.
 /// </summary>
 internal static class MassiveShareReference
 {
@@ -42,7 +43,7 @@ internal static class MassiveShareReference
         }
 
         var warnings = new List<string>();
-        var runs = await TickerRunsAsync(calls, details, actualClass, warnings, cancellationToken).ConfigureAwait(false);
+        var runs = await TickerRunsAsync(calls, details, actualClass, day, warnings, cancellationToken).ConfigureAwait(false);
         var identifiers = new List<DatedIdentifier>();
         foreach (var run in runs)
         {
@@ -66,9 +67,9 @@ internal static class MassiveShareReference
         return ReferenceLookup.Found([new InstrumentDescription(details.Name, identifiers)], warnings);
     }
 
-    /// <summary>The tickers of the company over time, oldest first; the current ticker alone when the history cannot be read.</summary>
+    /// <summary>The tickers of the company over time, oldest first; the ticker of <paramref name="day"/> alone when the history cannot be used.</summary>
     private static async Task<IReadOnlyList<TickerRun>> TickerRunsAsync(
-        MassiveReferenceCalls calls, MassiveTickerDetails details, NjordSymbolClass symbolClass, List<string> warnings, CancellationToken cancellationToken)
+        MassiveReferenceCalls calls, MassiveTickerDetails details, NjordSymbolClass symbolClass, DateOnly day, List<string> warnings, CancellationToken cancellationToken)
     {
         var current = new List<TickerRun> { new(details.Ticker, details.ListDate ?? DatedIdentifier.EarliestDay, null) };
         var id = Uri.EscapeDataString(details.CompositeFigi ?? details.Ticker);
@@ -97,6 +98,13 @@ internal static class MassiveShareReference
         {
             DateOnly? until = position + 1 < changes.Count ? changes[position + 1].Day : null;
             runs.Add(new TickerRun(changes[position].Ticker, changes[position].Day, until));
+        }
+
+        var runOfDay = runs.LastOrDefault(run => run.From <= day) ?? runs[0];
+        if (runOfDay.Ticker != details.Ticker)
+        {
+            warnings.Add($"{details.Ticker}: the ticker history of Massive says '{runOfDay.Ticker}' instead; the current ticker is imported from its listing day.");
+            return current;
         }
 
         return runs;

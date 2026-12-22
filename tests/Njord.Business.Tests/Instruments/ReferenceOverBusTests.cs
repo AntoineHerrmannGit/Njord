@@ -74,7 +74,7 @@ public sealed class ReferenceOverBusTests : IAsyncDisposable
     {
         // Given two futures imported as a family
         await StartAsync();
-        _massive.Publish("futures/v1/contracts?product_code=ES&type=single&limit=1000", """
+        _massive.Publish("futures/v1/contracts?product_code=ES&type=single&date.gte=2026-12-18&date.lte=2026-12-22&sort=date.desc&limit=1000", """
             {"status":"OK","results":[
              {"ticker":"ESH7","product_code":"ES","name":"ESH7 Future","type":"single","first_trade_date":"2022-03-18","last_trade_date":"2027-03-19"},
              {"ticker":"ESM7","product_code":"ES","name":"ESM7 Future","type":"single","first_trade_date":"2022-06-17","last_trade_date":"2027-06-18"}]}

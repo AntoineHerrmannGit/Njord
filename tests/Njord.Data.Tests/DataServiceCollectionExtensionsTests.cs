@@ -40,7 +40,7 @@ public sealed class DataServiceCollectionExtensionsTests
         Assert.True(container.GetRequiredService<IServiceFactory<DataSource, IHistoricalDataProvider>>().TryGet(Polygon, out var found));
         Assert.Same(provider, found);
         var code = await container.GetRequiredService<IProviderCodes>().FindCodeAsync(new InstrumentId(1842), Polygon, _monday, TestContext.Current.CancellationToken);
-        Assert.Equal("AAPL", code);
+        Assert.Equal(new ProviderCode("AAPL", NjordSymbolClass.Equity), code);
         Assert.IsType<NoMarketDataCache>(container.GetRequiredService<IMarketDataCache>());
     }
 

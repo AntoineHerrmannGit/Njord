@@ -52,6 +52,16 @@ internal static class ReferenceSamples
             new IdentifierMapping(id, massive, since)]);
     }
 
+    /// <summary>The gold future of April 2025 as <paramref name="id"/>, known at Massive as <c>GCJ5</c>.</summary>
+    public static InstrumentEntry GoldApril2025(InstrumentId id)
+    {
+        var since = ValidityPeriod.Since(DayRange.StartOf(new DateOnly(2023, 5, 30)));
+        var massive = new InstrumentIdentifier(IdentifierScheme.ForSource(new DataSource("MASSIVE")), "GCJ5");
+        return new InstrumentEntry(id, "GCJ5 Future", [
+            new IdentifierMapping(id, NjordSymbol.Parse("FUT:GC.2025-04").ToIdentifier(), since),
+            new IdentifierMapping(id, massive, since)]);
+    }
+
     /// <summary>Writes <see cref="AppleFile"/> in the data folder <paramref name="dataFolder"/>.</summary>
     public static Task WriteAppleAsync(string dataFolder, CancellationToken cancellationToken)
         => WriteEquitiesAsync(dataFolder, AppleFile, cancellationToken);

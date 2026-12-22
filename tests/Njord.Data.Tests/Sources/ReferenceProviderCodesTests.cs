@@ -20,10 +20,23 @@ public sealed class ReferenceProviderCodesTests
         var codes = new ReferenceProviderCodes(reference);
         var cancellation = TestContext.Current.CancellationToken;
 
-        Assert.Equal("FB", await codes.FindCodeAsync(_meta, _massive, _renaming.AddDays(-1), cancellation));
-        Assert.Equal("META", await codes.FindCodeAsync(_meta, _massive, _renaming, cancellation));
+        Assert.Equal(new ProviderCode("FB", NjordSymbolClass.Equity), await codes.FindCodeAsync(_meta, _massive, _renaming.AddDays(-1), cancellation));
+        Assert.Equal(new ProviderCode("META", NjordSymbolClass.Equity), await codes.FindCodeAsync(_meta, _massive, _renaming, cancellation));
         Assert.Null(await codes.FindCodeAsync(_meta, _other, _renaming, cancellation));
         Assert.Null(await codes.FindCodeAsync(new InstrumentId(8), _massive, _renaming, cancellation));
+    }
+
+    [Fact]
+    public async Task Instrument_without_a_njord_symbol_on_the_day_has_no_class()
+    {
+        var code = new IdentifierMapping(_meta, new InstrumentIdentifier(IdentifierScheme.ForSource(_massive), "META"), ValidityPeriod.Since(DayRange.StartOf(_renaming)));
+        var symbol = new IdentifierMapping(_meta, NjordSymbol.Parse("EQ:META.US").ToIdentifier(), ValidityPeriod.Since(DayRange.StartOf(_renaming.AddDays(1))));
+        using var reference = new InstrumentReference(new InMemoryReferenceDataStore([new InstrumentEntry(_meta, "Meta Platforms", [symbol, code])]));
+        var codes = new ReferenceProviderCodes(reference);
+
+        var found = await codes.FindCodeAsync(_meta, _massive, _renaming, TestContext.Current.CancellationToken);
+
+        Assert.Equal(new ProviderCode("META", NjordSymbolClass.None), found);
     }
 
     private static InstrumentEntry Meta()
