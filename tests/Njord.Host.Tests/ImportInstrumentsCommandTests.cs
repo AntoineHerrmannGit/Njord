@@ -41,6 +41,18 @@ public sealed class ImportInstrumentsCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Connector_left_out_for_a_malformed_setting_is_told_with_the_reason()
+    {
+        var exitCode = await RunAsync("OPT:SPXW", "--Njord:Plugins:massive:IndexOptionRoots:SPXW=I:SPX");
+
+        Assert.Equal(ImportInstrumentsCommand.Misused, exitCode);
+        var output = _output.ToString();
+        Assert.Contains("no provider of reference data is installed", output, StringComparison.Ordinal);
+        Assert.Contains("Plugin left out: ", output, StringComparison.Ordinal);
+        Assert.Contains("\"SPXW\": \"I:SPX\"", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Each_request_is_told_and_a_failed_one_makes_the_command_incomplete()
     {
         var exitCode = await RunAsync("EQ:AAPL.US", "AAPL");

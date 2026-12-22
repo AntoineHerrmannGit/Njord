@@ -69,6 +69,11 @@ internal static class ImportInstrumentsCommand
         var source = await ChooseSourceAsync(import, sourceIndex >= 0 ? args[sourceIndex + 1] : null, output).ConfigureAwait(false);
         if (source is null)
         {
+            foreach (var failure in HostComposition.PluginFailuresOf(host))
+            {
+                await output.WriteLineAsync($"Plugin left out: {failure.Folder}: {failure.Reason}").ConfigureAwait(false);
+            }
+
             return Misused;
         }
 

@@ -87,6 +87,13 @@ public static class HostComposition
         return (host.Services.GetRequiredService<InstrumentImport>(), today);
     }
 
+    /// <summary>The plugins <paramref name="host"/> left out, and why, for a command that has no log.</summary>
+    public static IReadOnlyList<PluginLoadFailure> PluginFailuresOf(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return host.Services.GetRequiredService<PluginLoadReport>().Failures;
+    }
+
     /// <summary>A store of Parquet files in <paramref name="folder"/>, out of any Host, such as the target of a migration.</summary>
     public static IMarketDataStore CreateStore(string folder)
         => new ParquetMarketDataStore(new LocalDiskBackend(folder));
