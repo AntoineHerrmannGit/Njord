@@ -1,0 +1,7 @@
+{
+  "id": "official-rates",
+  "version": "0.1.0",
+  "assembly": "Njord.Connector.OfficialRates.dll",
+  "processes": [ "Host" ],
+  "registration": "Njord.Connector.OfficialRates.OfficialRatesPluginRegistration"
+}

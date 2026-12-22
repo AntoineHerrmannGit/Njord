@@ -46,7 +46,8 @@ public static class DataServiceCollectionExtensions
     }
 
     /// <summary>
-    /// Registers the <see cref="RateCurveReader"/>, with the default curve of each currency. The process also registers
+    /// Registers the <see cref="RateCurveReader"/>, with the default curve of each currency, and the factory that picks the
+    /// <see cref="IRateCurveProvider"/> of a curve among those registered by the connectors. The process also registers
     /// an <see cref="IRateCurveStore"/>.
     /// </summary>
     /// <param name="services">The services of the process.</param>
@@ -56,6 +57,7 @@ public static class DataServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(section);
         services.Configure<RateCurveOptions>(section);
+        services.AddKeyedServiceFactory<RateCurveId, IRateCurveProvider>();
         services.AddSingleton<RateCurveReader>();
         return services;
     }

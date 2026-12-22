@@ -37,6 +37,7 @@
   <Folder Name="/src/Ui/" />
   <Folder Name="/src/Plugins/">
     <Project Path="src/Plugins/Njord.Connector.Massive/Njord.Connector.Massive.csproj" />
+    <Project Path="src/Plugins/Njord.Connector.OfficialRates/Njord.Connector.OfficialRates.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Njord.Architecture.Tests/Njord.Architecture.Tests.csproj" />
@@ -44,6 +45,7 @@
     <Project Path="tests/Njord.Business.Tests/Njord.Business.Tests.csproj" />
     <Project Path="tests/Njord.Composition.Tests/Njord.Composition.Tests.csproj" />
     <Project Path="tests/Njord.Connector.Massive.Tests/Njord.Connector.Massive.Tests.csproj" />
+    <Project Path="tests/Njord.Connector.OfficialRates.Tests/Njord.Connector.OfficialRates.Tests.csproj" />
     <Project Path="tests/Njord.Contracts.Tests/Njord.Contracts.Tests.csproj" />
     <Project Path="tests/Njord.Data.Tests/Njord.Data.Tests.csproj" />
     <Project Path="tests/Njord.Domain.Tests/Njord.Domain.Tests.csproj" />
