@@ -61,10 +61,12 @@ public static class HostComposition
             .AddSocketBusRouter(builder.Configuration.GetSection(BusSection), Catalogs)
             .AddParquetMarketDataStore(data)
             .AddJsonReferenceDataStore(data)
+            .AddJsonRateCurveStore(data)
             .AddInstrumentReference()
             .AddFileSecrets(data)
             .AddSharedHttpClient()
             .AddMarketDataHistory(data)
+            .AddRateCurves(data)
             .AddPlugins(builder.Configuration, Process);
         builder.Services.AddHostedService<BusRouterService>();
         builder.Services.AddHostedService<PluginReportService>();
