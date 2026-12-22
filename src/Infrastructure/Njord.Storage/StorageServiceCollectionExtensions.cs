@@ -2,10 +2,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Njord.Data.History;
+using Njord.Data.Rates;
 using Njord.Reference;
 using Njord.Reference.CorporateActions;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
+using Njord.Storage.Rates;
 using Njord.Storage.Reference;
 
 namespace Njord.Storage;
@@ -41,6 +43,21 @@ public static class StorageServiceCollectionExtensions
         AddDataFolder(services, section);
         services.AddSingleton<IReferenceDataStore, JsonReferenceDataStore>();
         services.AddSingleton<ICorporateActionStore, JsonCorporateActionStore>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the <see cref="IRateCurveStore"/> of JSON files under <c>rates/</c> in the data folder named in
+    /// <paramref name="section"/>; nothing is created on disk before the first curve saved.
+    /// </summary>
+    /// <param name="services">The services of the process.</param>
+    /// <param name="section">The section <c>Njord:Data</c> of the configuration.</param>
+    public static IServiceCollection AddJsonRateCurveStore(this IServiceCollection services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(section);
+        AddDataFolder(services, section);
+        services.AddSingleton<IRateCurveStore, JsonRateCurveStore>();
         return services;
     }
 

@@ -6,6 +6,7 @@ using Njord.Composition;
 using Njord.Data.Adjustment;
 using Njord.Data.Caching;
 using Njord.Data.History;
+using Njord.Data.Rates;
 using Njord.Data.Sources;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
@@ -41,6 +42,21 @@ public static class DataServiceCollectionExtensions
             provider.GetRequiredService<ICorporateActionStore>(),
             new MarketTimeZones(provider.GetRequiredService<IOptions<MarketTimeZoneOptions>>(), provider.GetRequiredService<InstrumentReference>()),
             provider.GetRequiredService<IClock>()));
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the <see cref="RateCurveReader"/>, with the default curve of each currency. The process also registers
+    /// an <see cref="IRateCurveStore"/>.
+    /// </summary>
+    /// <param name="services">The services of the process.</param>
+    /// <param name="section">The section <c>Njord:Data</c> of the configuration.</param>
+    public static IServiceCollection AddRateCurves(this IServiceCollection services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(section);
+        services.Configure<RateCurveOptions>(section);
+        services.AddSingleton<RateCurveReader>();
         return services;
     }
 }
