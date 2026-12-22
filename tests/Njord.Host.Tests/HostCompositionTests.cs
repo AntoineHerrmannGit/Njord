@@ -97,6 +97,20 @@ public sealed class HostCompositionTests : IDisposable
     }
 
     [Fact]
+    public void Configuration_file_is_the_one_beside_the_host_whatever_the_current_folder()
+    {
+        // Given the Host as it ships
+        // When it is composed
+        var builder = HostComposition.CreateBuilder([]);
+
+        // Then it reads the appsettings.json of its own folder, with the index option roots of Massive
+        Assert.Equal(
+            Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory),
+            Path.TrimEndingDirectorySeparator(builder.Environment.ContentRootPath));
+        Assert.Equal("SPX", builder.Configuration["Njord:Plugins:massive:IndexOptionRoots:SPXW"]);
+    }
+
+    [Fact]
     public void Missing_service_stops_the_host_when_it_is_built()
     {
         // Given a Host with a service whose dependency nobody registers

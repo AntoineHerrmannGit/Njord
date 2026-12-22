@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Reference\Njord.Reference.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
     <ProjectReference Include="..\..\Core\Njord.Plugins.Abstractions\Njord.Plugins.Abstractions.csproj" />
   </ItemGroup>

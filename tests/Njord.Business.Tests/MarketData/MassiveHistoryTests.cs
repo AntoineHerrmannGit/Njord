@@ -34,7 +34,7 @@ public sealed class MassiveHistoryTests : IDisposable
         _http = new HttpClient(_stub);
         _reference = new InstrumentReference(new InMemoryReferenceDataStore([ReferenceSamples.Apple(_apple, "AAPL")]));
         var codes = new ReferenceProviderCodes(_reference);
-        var massive = new MassiveHistoricalDataProvider(_http, MassiveOptions.FreePlan, _keys, codes, _clock);
+        var massive = new MassiveHistoricalDataProvider(new MassiveConnection(_http, MassiveOptions.FreePlan, _keys, _clock), codes);
         _history = new HistoricalDataService(new InMemoryMarketDataStore(), new KeyedServiceFactory<DataSource, IHistoricalDataProvider>([massive]), new NoMarketDataCache(), _clock);
     }
 

@@ -6,6 +6,8 @@ using Njord.Bus;
 using Njord.Bus.Sockets;
 using Njord.Data;
 using Njord.Data.History;
+using Njord.Domain.MarketData;
+using Njord.Domain.Time;
 using Njord.Platform;
 using Njord.Plugins;
 using Njord.Reference;
@@ -41,10 +43,15 @@ public static class HostComposition
     /// <summary>
     /// Creates the builder of the Host, configured from <paramref name="args"/>, appsettings.json, the environment, then
     /// <paramref name="settings"/>, which win. The settings are known before the plugins register their services.
+    /// appsettings.json is the one beside the Host, whatever folder it is started from.
     /// </summary>
     public static HostApplicationBuilder CreateBuilder(string[] args, IEnumerable<KeyValuePair<string, string?>> settings)
     {
-        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(args);
+        var builder = Microsoft.Extensions.Hosting.Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
         builder.Configuration.AddInMemoryCollection(settings);
         builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
         var data = builder.Configuration.GetSection(DataSection);
@@ -70,6 +77,21 @@ public static class HostComposition
         ArgumentNullException.ThrowIfNull(host);
         var folder = Path.GetFullPath(host.Services.GetRequiredService<IOptions<MarketDataStoreOptions>>().Value.FolderOrDefault());
         return (folder, host.Services.GetRequiredService<IMarketDataStore>());
+    }
+
+    /// <summary>The import of instruments of <paramref name="host"/>, and the day it is, by its clock.</summary>
+    public static (InstrumentImport Import, DateOnly Today) ImportOf(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        var today = DayRange.DayOf(host.Services.GetRequiredService<IClock>().Now);
+        return (host.Services.GetRequiredService<InstrumentImport>(), today);
+    }
+
+    /// <summary>The plugins <paramref name="host"/> left out, and why, for a command that has no log.</summary>
+    public static IReadOnlyList<PluginLoadFailure> PluginFailuresOf(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return host.Services.GetRequiredService<PluginLoadReport>().Failures;
     }
 
     /// <summary>A store of Parquet files in <paramref name="folder"/>, out of any Host, such as the target of a migration.</summary>

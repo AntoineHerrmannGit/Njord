@@ -135,8 +135,9 @@ public sealed class MassiveHistoricalDataProviderTests : IDisposable
     [Fact]
     public async Task Missing_api_key_is_said_without_calling()
     {
+        using var http = new HttpClient(_massive.Server);
         var withoutKey = new MassiveHistoricalDataProvider(
-            new HttpClient(_massive.Server), MassiveOptions.FreePlan, new Fakes.DictionarySecretProvider(), _massive.Codes, _massive.Clock);
+            new MassiveConnection(http, MassiveOptions.FreePlan, new Fakes.DictionarySecretProvider(), _massive.Clock), _massive.Codes);
 
         var response = await withoutKey.FetchAsync<Trade>(AppleTrades, new DayRange(Monday, Monday), TestContext.Current.CancellationToken);
 

@@ -6,15 +6,15 @@ namespace Njord.Reference;
 
 /// <summary>
 /// The instrument reference of the process (DATA-09): resolves Njord symbols and provider codes on a day, searches
-/// instruments, and registers new instruments and identifiers. A symbol, or a code of a scheme, designates at most one
-/// instrument at a date; identities are given in order and never reused. Loaded from its store when first needed, and
-/// saved after each change; the Host is its only writer.
+/// instruments, registers new instruments and identifiers, and merges what a provider describes. A symbol, or a code of
+/// a scheme, designates at most one instrument at a date; identities are given in order and never reused. Loaded from
+/// its store when first needed, indexed in memory, and saved after each change; the Host is its only writer.
 /// </summary>
 public sealed class InstrumentReference : IInstrumentResolver, IDisposable
 {
     private readonly IReferenceDataStore _store;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private IReadOnlyList<InstrumentEntry>? _entries;
+    private ReferenceIndex? _index;
 
     /// <summary>Creates the reference over <paramref name="store"/>; nothing is read before the first question.</summary>
     public InstrumentReference(IReferenceDataStore store)
@@ -32,11 +32,13 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
     public async Task<InstrumentId?> ResolveAsync(NjordSymbol symbol, DateOnly day, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(symbol);
-        foreach (var entry in await EntriesAsync(cancellationToken).ConfigureAwait(false))
+        var index = await IndexAsync(cancellationToken).ConfigureAwait(false);
+        var start = DayRange.StartOf(day);
+        foreach (var mapping in index.MappingsOf(symbol.ToIdentifier()))
         {
-            if (entry.ValueOn(IdentifierScheme.Njord, day) == symbol.Text)
+            if (mapping.AppliesAt(start))
             {
-                return entry.Id;
+                return mapping.Instrument;
             }
         }
 
@@ -60,15 +62,8 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
     /// <summary>The entry of <paramref name="instrument"/>; null if the reference does not know it.</summary>
     public async Task<InstrumentEntry?> FindEntryAsync(InstrumentId instrument, CancellationToken cancellationToken)
     {
-        foreach (var entry in await EntriesAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (entry.Id == instrument)
-            {
-                return entry;
-            }
-        }
-
-        return null;
+        var index = await IndexAsync(cancellationToken).ConfigureAwait(false);
+        return index.Find(instrument);
     }
 
     #endregion
@@ -88,7 +83,8 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
         var byCode = new List<FoundInstrument>();
         var byName = new List<FoundInstrument>();
         var start = DayRange.StartOf(day);
-        foreach (var entry in await EntriesAsync(cancellationToken).ConfigureAwait(false))
+        var index = await IndexAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var entry in index.Entries)
         {
             var symbol = entry.SymbolOn(day);
             if (symbol is null)
@@ -137,17 +133,17 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var entries = await LoadedEntriesAsync(cancellationToken).ConfigureAwait(false);
-            var taken = FindTaken(entries, identifiers, since, InstrumentId.None);
+            var index = await LoadedIndexAsync(cancellationToken).ConfigureAwait(false);
+            var taken = FindTaken(index, identifiers, since, InstrumentId.None);
             if (taken is not null)
             {
                 return RegistrationResult.Refused(taken);
             }
 
-            var id = NextId(entries);
+            var id = new InstrumentId(index.HighestId + 1);
             var start = ValidityPeriod.Since(DayRange.StartOf(since));
             var mappings = identifiers.Select(identifier => new IdentifierMapping(id, identifier, start)).ToList();
-            await SaveAsync([.. entries, new InstrumentEntry(id, name, mappings)], cancellationToken).ConfigureAwait(false);
+            await SaveAsync([.. index.Entries, new InstrumentEntry(id, name, mappings)], cancellationToken).ConfigureAwait(false);
             return RegistrationResult.Done(id);
         }
         finally
@@ -169,14 +165,14 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var entries = await LoadedEntriesAsync(cancellationToken).ConfigureAwait(false);
-            var entry = entries.FirstOrDefault(candidate => candidate.Id == instrument);
+            var index = await LoadedIndexAsync(cancellationToken).ConfigureAwait(false);
+            var entry = index.Find(instrument);
             if (entry is null)
             {
                 return RegistrationResult.Refused($"The reference has no instrument {instrument}.");
             }
 
-            var taken = FindTaken(entries, [identifier], since, instrument);
+            var taken = FindTaken(index, [identifier], since, instrument);
             if (taken is not null)
             {
                 return RegistrationResult.Refused(taken);
@@ -188,7 +184,7 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
                 return RegistrationResult.Refused($"{instrument} already has a {identifier.Scheme} value from {since} or later.");
             }
 
-            var changed = entries.Select(candidate => candidate.Id == instrument ? candidate.With(identifier, since) : candidate).ToList();
+            var changed = index.Entries.Select(candidate => candidate.Id == instrument ? candidate.With(identifier, since) : candidate).ToList();
             await SaveAsync(changed, cancellationToken).ConfigureAwait(false);
             return RegistrationResult.Done(instrument);
         }
@@ -198,61 +194,25 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
         }
     }
 
-    /// <summary>Why one of <paramref name="identifiers"/> is taken from <paramref name="since"/> on by another instrument than <paramref name="owner"/>; null if none is.</summary>
-    private static string? FindTaken(IReadOnlyList<InstrumentEntry> entries, IReadOnlyList<InstrumentIdentifier> identifiers, DateOnly since, InstrumentId owner)
+    /// <summary>
+    /// Merges what a provider described, all at once and saved once: a new instrument for each description none of
+    /// whose identifiers is taken, the missing schemes added to a known instrument, a refusal when the identifiers
+    /// designate several instruments.
+    /// </summary>
+    public async Task<IReadOnlyList<ImportedInstrument>> MergeAsync(IReadOnlyList<InstrumentDescription> descriptions, CancellationToken cancellationToken)
     {
-        var wanted = ValidityPeriod.Since(DayRange.StartOf(since));
-        foreach (var entry in entries)
-        {
-            if (entry.Id == owner)
-            {
-                continue;
-            }
-
-            foreach (var mapping in entry.Identifiers)
-            {
-                if (identifiers.Contains(mapping.Identifier) && mapping.Validity.Overlaps(wanted))
-                {
-                    return $"{mapping.Identifier} already designates {entry.Id} ({entry.Name}) from {since} on.";
-                }
-            }
-        }
-
-        return null;
-    }
-
-    private static InstrumentId NextId(IReadOnlyList<InstrumentEntry> entries)
-    {
-        var highest = 0;
-        foreach (var entry in entries)
-        {
-            highest = Math.Max(highest, entry.Id.Value);
-        }
-
-        return new InstrumentId(highest + 1);
-    }
-
-    private async Task SaveAsync(IReadOnlyList<InstrumentEntry> entries, CancellationToken cancellationToken)
-    {
-        await _store.SaveAsync(entries, cancellationToken).ConfigureAwait(false);
-        _entries = entries;
-    }
-
-    #endregion
-
-    /// <summary>The entries, read from the store the first time.</summary>
-    private async Task<IReadOnlyList<InstrumentEntry>> EntriesAsync(CancellationToken cancellationToken)
-    {
-        var entries = _entries;
-        if (entries is not null)
-        {
-            return entries;
-        }
-
+        ArgumentNullException.ThrowIfNull(descriptions);
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await LoadedEntriesAsync(cancellationToken).ConfigureAwait(false);
+            var merge = new ReferenceMerge(await LoadedIndexAsync(cancellationToken).ConfigureAwait(false));
+            var outcomes = descriptions.Select(merge.Add).ToList();
+            if (merge.HasChanged)
+            {
+                await SaveAsync(merge.Entries, cancellationToken).ConfigureAwait(false);
+            }
+
+            return outcomes;
         }
         finally
         {
@@ -260,13 +220,60 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
         }
     }
 
-    /// <summary>The entries, read from the store if not yet; the gate is held.</summary>
-    /// <exception cref="InvalidDataException">What the store holds breaks the rules of the reference.</exception>
-    private async Task<IReadOnlyList<InstrumentEntry>> LoadedEntriesAsync(CancellationToken cancellationToken)
+    /// <summary>Why one of <paramref name="identifiers"/> is taken from <paramref name="since"/> on by another instrument than <paramref name="owner"/>; null if none is.</summary>
+    private static string? FindTaken(ReferenceIndex index, IReadOnlyList<InstrumentIdentifier> identifiers, DateOnly since, InstrumentId owner)
     {
-        if (_entries is not null)
+        var wanted = ValidityPeriod.Since(DayRange.StartOf(since));
+        foreach (var identifier in identifiers)
         {
-            return _entries;
+            foreach (var mapping in index.MappingsOf(identifier))
+            {
+                if (mapping.Instrument != owner && mapping.Validity.Overlaps(wanted))
+                {
+                    var holder = index.Find(mapping.Instrument)!;
+                    return $"{identifier} already designates {holder.Id} ({holder.Name}) from {since} on.";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private async Task SaveAsync(IReadOnlyList<InstrumentEntry> entries, CancellationToken cancellationToken)
+    {
+        await _store.SaveAsync(entries, cancellationToken).ConfigureAwait(false);
+        _index = new ReferenceIndex(entries);
+    }
+
+    #endregion
+
+    /// <summary>The index, read from the store the first time.</summary>
+    private async Task<ReferenceIndex> IndexAsync(CancellationToken cancellationToken)
+    {
+        var index = _index;
+        if (index is not null)
+        {
+            return index;
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await LoadedIndexAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>The index, read from the store if not yet; the gate is held.</summary>
+    /// <exception cref="InvalidDataException">What the store holds breaks the rules of the reference.</exception>
+    private async Task<ReferenceIndex> LoadedIndexAsync(CancellationToken cancellationToken)
+    {
+        if (_index is not null)
+        {
+            return _index;
         }
 
         var entries = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -276,7 +283,7 @@ public sealed class InstrumentReference : IInstrumentResolver, IDisposable
             throw new InvalidDataException($"The instrument reference is inconsistent: {error}");
         }
 
-        _entries = entries;
-        return entries;
+        _index = new ReferenceIndex(entries);
+        return _index;
     }
 }

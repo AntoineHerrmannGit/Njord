@@ -34,6 +34,14 @@ internal static class ReferenceSamples
         return new InstrumentEntry(instrument, name, mappings);
     }
 
+    /// <summary>A description, as a provider gives it, with <paramref name="symbol"/> and the codes given from <see cref="Listing"/>.</summary>
+    public static InstrumentDescription Description(string name, string symbol, params InstrumentIdentifier[] codes)
+    {
+        var identifiers = new List<DatedIdentifier> { DatedIdentifier.Since(NjordSymbol.Parse(symbol).ToIdentifier(), Listing) };
+        identifiers.AddRange(codes.Select(code => DatedIdentifier.Since(code, Listing)));
+        return new InstrumentDescription(name, identifiers);
+    }
+
     /// <summary>A code at Massive.</summary>
     public static InstrumentIdentifier AtMassive(string code)
         => new(Massive, code);
