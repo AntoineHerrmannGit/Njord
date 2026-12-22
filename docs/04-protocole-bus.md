@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Statut** | Version 12 (21/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, files bornées de bout en bout, mesures (§10), chargement de l'historique (§11). |
+| **Statut** | Version 13 (22/12/2026) : sérialisation des messages, sujets, enveloppe, routage, transport sur sockets Unix, poignée de main, heartbeats, reconnexion automatique, files d'envoi bornées, rejeu et détection des trous, renvoi et idempotence des commandes, files bornées de bout en bout, mesures (§10), chargement de l'historique par symbole (§11), référentiel d'instruments (§12). |
 | **Entrées** | [02-architecture.md](02-architecture.md) §3 et `ADR-002` |
 | **Lecteurs** | Développeurs du bus et de tout client hors .NET (client Python, J2) |
 
@@ -103,6 +103,7 @@ Un message utilisé comme membre d'un autre message est écrit par son propre s�
 | 200–299 | Backtests |
 | 300–399 | Stratégies |
 | 400–499 | Ordres et positions |
+| 500–599 | Référentiel d'instruments (§12) |
 
 - Le générateur produit, pour chaque assembly qui déclare des messages, une classe `BusContractCatalog` :
   - `Messages` : la liste des messages, triée par identifiant ;
@@ -375,26 +376,30 @@ Avant correctif (tampon de rejeu en objets, GC de station de travail partout) :
 
 ## 11. Chargement de l'historique (plage 100–199)
 
-Un processus (interface, Worker de backtest…) demande au Host de rendre lisibles des jours d'une série de market data. Le Host, **seul écrivain** du dossier de données, télécharge ce qui manque ([02-architecture.md](02-architecture.md) §7.1). **Les données elles-mêmes ne passent jamais par le bus** : chaque processus lit les fichiers Parquet du dossier de données, en lecture seule. Sur ce poste, lire un jour d'un million de transactions prend environ 30 ms depuis un fichier, contre environ 1,5 s au débit maximal du bus (§10.2). Le bus ne porte que la commande et l'avancement (décision du 21/12/2026).
+Un processus (interface, Worker de backtest…) demande au Host de rendre lisibles des jours d'un instrument, nommé par son symbole Njord. Le Host, **seul écrivain** du dossier de données, télécharge ce qui manque ([02-architecture.md](02-architecture.md) §7.1). **Les données elles-mêmes ne passent jamais par le bus** : chaque processus lit les fichiers Parquet du dossier de données, en lecture seule. Sur ce poste, lire un jour d'un million de transactions prend environ 30 ms depuis un fichier, contre environ 1,5 s au débit maximal du bus (§10.2). Le bus ne porte que la commande et l'avancement (décision du 21/12/2026).
 
 | Id | Message | Genre | Contenu |
 |---|---|---|---|
-| 110 | `LoadHistory` | commande | `LoadId` (`Guid`, choisi par l'émetteur), `Instrument`, `DataType` (`trades`, `quotes`, `bars-1m`…), `Source` (`MASSIVE`…), `FirstDay` et `LastDay` (`DateOnly`, inclus) |
+| 110 | `LoadHistory` | commande | `LoadId` (`Guid`, choisi par l'émetteur), `Symbol` (`EQ:AAPL.US`…), `SymbolDay` (`DateOnly` nullable : le jour où le symbole désigne l'instrument ; aujourd'hui par défaut), `DataType` (`trades`, `quotes`, `bars-1m`…), `Source` (`MASSIVE`…), `FirstDay` et `LastDay` (`DateOnly`, inclus) |
 | 111 | `HistoryDayReady` | événement | `LoadId`, `Day`, `EventCount`, `IsComplete`, `WasDownloaded` |
 | 112 | `HistoryLoadFinished` | événement | `LoadId`, `Outcome` (`Succeeded`, `NoProvider`, `ProviderFailed`, `Interrupted`, `Failed`), `Reason` (chaîne nullable), `FirstMissingDay` et `LastMissingDay` (nullables) |
+| 113 | `HistoryLoadStarted` | événement | `LoadId`, `Instrument` (`InstrumentId`, sous lequel lire les fichiers), `FirstDay` et `LastDay` retenus, `Symbols` (liste de `Symbol`, `FirstDay`, `LastDay` : les noms successifs de l'instrument) |
 
 Sujets (`HistoryTopics`) :
 
 | Sujet | Message |
 |---|---|
 | `history.load` | `LoadHistory`, traitée par le Host |
+| `history.load.<LoadId>.started` | `HistoryLoadStarted` |
 | `history.load.<LoadId>.day` | `HistoryDayReady` |
 | `history.load.<LoadId>.finished` | `HistoryLoadFinished` |
 
 Déroulement :
 
+**Symbole et continuité** (décision du 22/12/2026). Le symbole, lu à sa date, désigne l'**instrument**, pas seulement les jours où il portait ce nom. L'historique remonte donc sous ses anciens symboles : `EQ:META.US` demandé de 2020 à 2026 interroge le fournisseur avec `FB`, puis `META`, et range tout sous le même `InstrumentId`. `HistoryLoadStarted` donne les noms successifs, dont les limites sont les jours de raccord. Un ancien symbole se lit à une date où il servait (`EQ:FB.US`, `SymbolDay` = 01/06/2021). Les jours où l'instrument n'existait pas (avant sa cotation, après l'échéance d'un future) sont écartés. Les prix sont enregistrés **bruts** : l'ajustement des opérations sur titres se fait à la lecture, à la demande, jamais dans les fichiers.
+
 1. L'émetteur s'abonne à `history.load.<LoadId>.*`, puis envoie la commande. Un écran qui suit tous les chargements s'abonne à `history.load.*.*`.
-2. Le Host répond aussitôt : acceptée, ou refusée avec la raison (type de données inconnu, nom de source invalide, instrument non attribué, dernier jour avant le premier, plus de 11 000 jours, identifiant déjà en cours, Host en arrêt). Le chargement se poursuit en arrière-plan.
+2. Le Host répond aussitôt : acceptée, ou refusée avec la raison (type de données inconnu, nom de source invalide, symbole mal écrit, absent du référentiel ou d'une autre période, instrument inexistant sur ces jours, dernier jour avant le premier, plus de 11 000 jours, identifiant déjà en cours, Host en arrêt). Le chargement se poursuit en arrière-plan.
 3. **Un événement par jour prêt** (décision du 21/12/2026) : d'abord les jours déjà enregistrés complets, puis chaque jour téléchargé, dans l'ordre, dès qu'il est écrit. Un consommateur peut lire un jour dès son événement, sans attendre la fin. Un jour pas encore commencé n'est jamais annoncé ; un jour non réglé est annoncé incomplet.
 4. Un `HistoryLoadFinished` clôt le chargement. En cas d'échec, il nomme les jours manquants ; les jours déjà annoncés restent lisibles. Un chargement en cours à l'arrêt du Host se clôt `Interrupted`.
 
@@ -402,6 +407,25 @@ Deux chargements d'une même série ne téléchargent qu'une fois : le second at
 
 ---
 
-## 12. À venir
+## 12. Référentiel d'instruments (plage 500–599)
+
+Le Host est le **seul écrivain** du référentiel ([02-architecture.md](02-architecture.md) §7.2). Les autres processus l'interrogent par des requêtes et lui demandent des imports par une commande (`InstrumentReferenceService`).
+
+| Id | Message | Genre | Contenu |
+|---|---|---|---|
+| 500 | `ResolveInstrument` | requête | `Symbol`, `Day` (nullable, aujourd'hui par défaut) |
+| 501 | `ResolvedInstrument` | réponse | `Instrument` (nullable : `InstrumentId`, dernier symbole, nom), `Reason` (nullable : pourquoi il n'y en a pas) |
+| 502 | `SearchInstruments` | requête | `Text` (symbole, code chez un fournisseur ou partie du nom), `Day` (nullable), `MaximumCount` (1 000 au plus) |
+| 503 | `InstrumentSearchResult` | réponse | `Instruments` (liste : `InstrumentId`, symbole, nom), `TotalCount` (trouvés en tout) |
+| 510 | `ImportInstruments` | commande | `ImportId` (`Guid`, choisi par l'émetteur), `Request` (symbole ou famille : `EQ:AAPL.US`, `FUT:ES`, `OPT:SPXW`), `Source` (nullable s'il n'y a qu'un fournisseur) |
+| 511 | `InstrumentImportFinished` | événement | `ImportId`, `Request`, `Outcome` (`Succeeded`, `SomeRefused`, `ProviderFailed`, `Interrupted`, `Failed`), `Reason` (nullable), nombres d'instruments importés, complétés, déjà connus et refusés, `Refused` (les 100 premiers, avec leur raison), `Warnings` |
+
+Sujets (`ReferenceTopics`) : `reference.resolve`, `reference.search`, `reference.import`, et `reference.import.<ImportId>.finished` pour la fin d'un import. Un écran qui affiche le référentiel s'abonne à `reference.import.*.finished`.
+
+Un import se déroule comme un chargement (§11) : l'émetteur s'abonne à la fin, envoie la commande, reçoit aussitôt l'acquittement ou le refus (demande mal écrite, fournisseur absent, identifiant déjà en cours, Host en arrêt), puis la fin. Un chargement d'historique n'importe jamais un instrument de lui-même : un symbole inconnu est refusé (décision du 22/12/2026).
+
+---
+
+## 13. À venir
 
 Rien de prévu sur le bus pour J1. La latence de 10 µs au p99 à terme est inscrite en dette technique ([02-architecture.md](02-architecture.md) §18, `DT-01`). Le client Python du bus viendra avec J2 (ADR-019).

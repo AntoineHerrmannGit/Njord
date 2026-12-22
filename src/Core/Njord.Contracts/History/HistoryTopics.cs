@@ -4,7 +4,7 @@ namespace Njord.Contracts.History;
 
 /// <summary>
 /// The topics of the loads of history (docs/04-protocole-bus.md §6): the command goes to <see cref="Load"/>, the
-/// events of a load to <c>history.load.&lt;id&gt;.day</c> and <c>history.load.&lt;id&gt;.finished</c>.
+/// events of a load to <c>history.load.&lt;id&gt;.started</c>, <c>.day</c> and <c>.finished</c>.
 /// </summary>
 public static class HistoryTopics
 {
@@ -13,6 +13,10 @@ public static class HistoryTopics
 
     /// <summary>The pattern of the events of every load, e.g. for a screen that follows them all.</summary>
     public const string EveryLoad = "history.load.*.*";
+
+    /// <summary>The topic of the <see cref="HistoryLoadStarted"/> of a load.</summary>
+    public static string Started(Guid loadId)
+        => $"{Of(loadId)}.started";
 
     /// <summary>The topic of the <see cref="HistoryDayReady"/> of a load.</summary>
     public static string DayReady(Guid loadId)

@@ -24,6 +24,24 @@ internal static class ReferenceSamples
         }
         """;
 
+    /// <summary>The file <c>reference/equity.json</c> of a data folder holding Meta as instrument 7, <c>FB</c> until it was renamed on June 9th, 2022.</summary>
+    public const string MetaFile = """
+        {
+          "instruments": [
+            {
+              "id": 7,
+              "name": "Meta Platforms, Inc.",
+              "identifiers": [
+                { "scheme": "NJORD", "value": "EQ:FB.US", "from": "2012-05-18", "until": "2022-06-09" },
+                { "scheme": "NJORD", "value": "EQ:META.US", "from": "2022-06-09" },
+                { "scheme": "MASSIVE", "value": "FB", "from": "2012-05-18", "until": "2022-06-09" },
+                { "scheme": "MASSIVE", "value": "META", "from": "2022-06-09" }
+              ]
+            }
+          ]
+        }
+        """;
+
     /// <summary>Apple as <paramref name="id"/>, known at Massive as <paramref name="massiveCode"/>.</summary>
     public static InstrumentEntry Apple(InstrumentId id, string massiveCode)
     {
@@ -35,10 +53,14 @@ internal static class ReferenceSamples
     }
 
     /// <summary>Writes <see cref="AppleFile"/> in the data folder <paramref name="dataFolder"/>.</summary>
-    public static async Task WriteAppleAsync(string dataFolder, CancellationToken cancellationToken)
+    public static Task WriteAppleAsync(string dataFolder, CancellationToken cancellationToken)
+        => WriteEquitiesAsync(dataFolder, AppleFile, cancellationToken);
+
+    /// <summary>Writes <paramref name="file"/> as the equities of the data folder <paramref name="dataFolder"/>.</summary>
+    public static async Task WriteEquitiesAsync(string dataFolder, string file, CancellationToken cancellationToken)
     {
         var folder = Path.Combine(dataFolder, "reference");
         Directory.CreateDirectory(folder);
-        await File.WriteAllTextAsync(Path.Combine(folder, "equity.json"), AppleFile, cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(folder, "equity.json"), file, cancellationToken);
     }
 }

@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Njord.Bus;
@@ -11,27 +10,29 @@ using Njord.Domain.MarketData;
 namespace Njord.Host;
 
 /// <summary>
-/// Carries out the <see cref="LoadHistory"/> commands of the bus (docs/04-protocole-bus.md §11): acknowledges each at
-/// once, loads in the background, publishes a <see cref="HistoryDayReady"/> for each day as soon as it can be read
-/// from the data folder, then a <see cref="HistoryLoadFinished"/>. Loads still running when the Host stops are
-/// interrupted, and finished as such.
+/// Carries out the <see cref="LoadHistory"/> commands of the bus (docs/04-protocole-bus.md §11): finds the instrument of
+/// the symbol, acknowledges, loads in the background, publishes a <see cref="HistoryLoadStarted"/>, a
+/// <see cref="HistoryDayReady"/> for each day as soon as it can be read from the data folder, then a
+/// <see cref="HistoryLoadFinished"/>. Loads still running when the Host stops are interrupted, and finished as such.
 /// </summary>
 internal sealed class HistoryLoadService : IHostedService, IDisposable
 {
     private readonly IBusClientFactory _busClients;
+    private readonly HistoryLoadPlanner _planner;
     private readonly HistoricalDataService _history;
     private readonly ILogger<HistoryLoadService> _logger;
-    private readonly CancellationTokenSource _stopping = new();
-    private readonly ConcurrentDictionary<Guid, Task> _runningLoads = new();
+    private readonly BackgroundJobs _loads = new();
     private BusClient? _bus;
     private IAsyncDisposable? _handler;
 
     public HistoryLoadService(
         IBusClientFactory busClients,
+        HistoryLoadPlanner planner,
         HistoricalDataService history,
         ILogger<HistoryLoadService> logger)
     {
         _busClients = busClients;
+        _planner = planner;
         _history = history;
         _logger = logger;
     }
@@ -51,8 +52,7 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
             await _handler.DisposeAsync().ConfigureAwait(false);
         }
 
-        await _stopping.CancelAsync().ConfigureAwait(false);
-        await Task.WhenAll(_runningLoads.Values).WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _loads.StopAsync(cancellationToken).ConfigureAwait(false);
         if (_bus is not null)
         {
             await _bus.DisposeAsync().ConfigureAwait(false);
@@ -60,76 +60,52 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
     }
 
     public void Dispose()
-        => _stopping.Dispose();
+        => _loads.Dispose();
 
     #endregion
 
     #region Loading
 
-    private ValueTask<CommandAcknowledgement> HandleAsync(LoadHistory command, MessageContext context, CancellationToken cancellationToken)
+    private async ValueTask<CommandAcknowledgement> HandleAsync(LoadHistory message, MessageContext context, CancellationToken cancellationToken)
     {
-        var load = HistoryLoadCommand.TryRead(command, out var rejection);
+        var command = HistoryLoadCommand.TryRead(message, out var unreadable);
+        if (command is null)
+        {
+            return Reject(message.LoadId, unreadable!);
+        }
+
+        var (load, unplanned) = await _planner.PlanAsync(command, cancellationToken).ConfigureAwait(false);
         if (load is null)
         {
-            return Reject(command.LoadId, rejection!);
+            return Reject(message.LoadId, unplanned!);
         }
 
-        if (_stopping.IsCancellationRequested)
+        var refusal = _loads.TryStart(load.LoadId, stopping => RunAsync(load, stopping));
+        if (refusal is not null)
         {
-            return Reject(command.LoadId, "The Host is stopping.");
+            return Reject(message.LoadId, refusal);
         }
 
-        var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var run = RunWhenRegisteredAsync(load, start.Task);
-        if (!_runningLoads.TryAdd(load.LoadId, run))
-        {
-            start.SetCanceled(CancellationToken.None);
-            return Reject(command.LoadId, $"Load {load.LoadId:N} is already running.");
-        }
-
-        HostLog.HistoryLoadStarted(_logger, load.LoadId, load.Series, load.Days.First, load.Days.Last);
-        start.SetResult();
-        return ValueTask.FromResult(CommandAcknowledgement.Accepted);
+        return CommandAcknowledgement.Accepted;
     }
 
-    private ValueTask<CommandAcknowledgement> Reject(Guid loadId, string reason)
+    private CommandAcknowledgement Reject(Guid loadId, string reason)
     {
         HostLog.HistoryLoadRejected(_logger, loadId, reason);
-        return ValueTask.FromResult(CommandAcknowledgement.Rejected(reason));
+        return CommandAcknowledgement.Rejected(reason);
     }
 
-    /// <summary>Runs the load once it is registered as running, so that it is removed only after being added.</summary>
-    private async Task RunWhenRegisteredAsync(HistoryLoadCommand load, Task registered)
+    private async Task RunAsync(HistoryLoad load, CancellationToken stopping)
     {
-        try
-        {
-            await registered.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // Another load with the same identifier is running: this one never starts.
-            return;
-        }
-
-        try
-        {
-            await RunAsync(load).ConfigureAwait(false);
-        }
-        finally
-        {
-            _runningLoads.TryRemove(load.LoadId, out _);
-        }
-    }
-
-    private async Task RunAsync(HistoryLoadCommand load)
-    {
+        HostLog.HistoryLoadStarted(_logger, load.LoadId, load.Series, load.Days.First, load.Days.Last);
         HistoryLoadFinished finished;
         try
         {
-            var failure = await LoadAsync(load).ConfigureAwait(false);
+            await PublishStartAsync(load, stopping).ConfigureAwait(false);
+            var failure = await LoadAsync(load, stopping).ConfigureAwait(false);
             finished = Finish(load.LoadId, failure);
         }
-        catch (OperationCanceledException) when (_stopping.IsCancellationRequested)
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
         {
             finished = new HistoryLoadFinished(load.LoadId, HistoryLoadOutcome.Interrupted, "The Host stopped.", null, null);
         }
@@ -144,22 +120,31 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
         await _bus!.PublishAsync(new BusTopic(HistoryTopics.Finished(load.LoadId)), finished, CancellationToken.None).ConfigureAwait(false);
     }
 
-    private Task<HistoryFailure?> LoadAsync(HistoryLoadCommand load)
+    private ValueTask PublishStartAsync(HistoryLoad load, CancellationToken cancellationToken)
+    {
+        var symbols = load.Symbols
+            .Select(period => new HistorySymbolPeriod(period.Symbol.Text, period.Days.First, period.Days.Last))
+            .ToList();
+        var started = new HistoryLoadStarted(load.LoadId, load.Series.Instrument, load.Days.First, load.Days.Last, symbols);
+        return _bus!.PublishAsync(new BusTopic(HistoryTopics.Started(load.LoadId)), started, cancellationToken);
+    }
+
+    private Task<HistoryFailure?> LoadAsync(HistoryLoad load, CancellationToken cancellationToken)
     {
         if (load.Series.Type.Kind == MarketDataKind.Trades)
         {
-            return LoadAsync<Trade>(load);
+            return LoadAsync<Trade>(load, cancellationToken);
         }
 
         if (load.Series.Type.Kind == MarketDataKind.Quotes)
         {
-            return LoadAsync<Quote>(load);
+            return LoadAsync<Quote>(load, cancellationToken);
         }
 
-        return LoadAsync<Bar>(load);
+        return LoadAsync<Bar>(load, cancellationToken);
     }
 
-    private Task<HistoryFailure?> LoadAsync<TEvent>(HistoryLoadCommand load)
+    private Task<HistoryFailure?> LoadAsync<TEvent>(HistoryLoad load, CancellationToken stopping)
         where TEvent : struct, IMarketDataEvent
     {
         var topic = new BusTopic(HistoryTopics.DayReady(load.LoadId));
@@ -171,7 +156,7 @@ internal sealed class HistoryLoadService : IHostedService, IDisposable
                 var ready = new HistoryDayReady(load.LoadId, day.Day, day.EventCount, day.IsComplete, day.WasDownloaded);
                 await _bus!.PublishAsync(topic, ready, cancellationToken).ConfigureAwait(false);
             },
-            _stopping.Token);
+            stopping);
     }
 
     private static HistoryLoadFinished Finish(Guid loadId, HistoryFailure? failure)

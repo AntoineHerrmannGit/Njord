@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Njord.Bus.Sockets;
 using Njord.Contracts.History;
+using Njord.Contracts.Reference;
 using Njord.Domain.MarketData;
 
 namespace Njord.Host;
@@ -34,4 +35,16 @@ internal static partial class HostLog
 
     [LoggerMessage(EventId = 3012, Level = LogLevel.Warning, Message = "History load {LoadId} rejected: {Reason}")]
     public static partial void HistoryLoadRejected(ILogger logger, Guid loadId, string reason);
+
+    [LoggerMessage(EventId = 3013, Level = LogLevel.Information, Message = "Import {ImportId} started: {Request} from {Source}.")]
+    public static partial void InstrumentImportStarted(ILogger logger, Guid importId, string request, DataSource source);
+
+    [LoggerMessage(EventId = 3014, Level = LogLevel.Information, Message = "Import {ImportId} finished: {Outcome}, {ImportedCount} imported, {RefusedCount} refused. {Reason}")]
+    public static partial void InstrumentImportFinished(ILogger logger, Guid importId, InstrumentImportOutcome outcome, int importedCount, int refusedCount, string? reason);
+
+    [LoggerMessage(EventId = 3015, Level = LogLevel.Error, Message = "Import {ImportId} failed.")]
+    public static partial void InstrumentImportFailed(ILogger logger, Guid importId, Exception exception);
+
+    [LoggerMessage(EventId = 3016, Level = LogLevel.Warning, Message = "Import {ImportId} rejected: {Reason}")]
+    public static partial void InstrumentImportRejected(ILogger logger, Guid importId, string reason);
 }
