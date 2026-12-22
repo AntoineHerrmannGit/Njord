@@ -8,9 +8,10 @@ using Njord.Domain.Time;
 namespace Njord.Connector.Massive;
 
 /// <summary>
-/// Historical market data of Massive, formerly Polygon.io (DATA-02), through its REST API: trades, quotes and bars of
-/// US stocks, through the <see cref="MassiveConnection"/> of the plugin. Days are asked by runs: one request per run of
-/// days with the same ticker, page after page.
+/// Historical market data of Massive, formerly Polygon.io (DATA-02), through its REST API: trades, quotes and bars,
+/// through the <see cref="MassiveConnection"/> of the plugin. Each class of instrument has its endpoints (futures have
+/// their own, indices have bars only, currencies have no trades) and its plan. Days are asked by runs: one request per
+/// run of days with the same ticker, page after page.
 /// </summary>
 public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
 {
@@ -49,11 +50,24 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
             throw new ArgumentException($"{series} is not a series of {Source}.", nameof(series));
         }
 
-        var dataset = MassiveDatasets.For<TEvent>();
+        var runs = await RunsOfSameCodeAsync(series.Instrument, days, cancellationToken);
+        var withoutCode = runs.Find(run => run.Code is null);
+        if (withoutCode is not null)
+        {
+            return NotCovered<TEvent>($"No Massive ticker for {series.Instrument} from {withoutCode.Days.First} to {withoutCode.Days.Last}.");
+        }
+
+        var instrumentClass = runs[0].Code!.InstrumentClass;
+        var dataset = MassiveDatasets.Find<TEvent>(instrumentClass);
+        if (dataset is null)
+        {
+            return NotCovered<TEvent>($"Massive has no {series.Type} for {runs[0].Code!.Value}, of the class {instrumentClass}.");
+        }
+
         var uncovered = dataset.FindUncovered(series);
         if (uncovered is not null)
         {
-            return new ProviderResponse<TEvent>(new ProviderFailure(ProviderFailureReason.NotCovered, uncovered));
+            return NotCovered<TEvent>(uncovered);
         }
 
         var apiKey = await _connection.FindApiKeyAsync(cancellationToken);
@@ -64,15 +78,9 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
 
         var retrievedAt = _connection.Clock.Now;
         var fetchedDays = new List<FetchedDay<TEvent>>();
-        foreach (var run in await RunsOfSameCodeAsync(series.Instrument, days, cancellationToken))
+        foreach (var run in runs)
         {
-            if (run.Code is null)
-            {
-                var message = $"No Massive ticker for {series.Instrument} from {run.Days.First} to {run.Days.Last}.";
-                return new ProviderResponse<TEvent>(new ProviderFailure(ProviderFailureReason.NotCovered, message));
-            }
-
-            var firstPage = dataset.FirstPage(run.Code, series, DayRange.StartOf(run.Days.First), DayRange.StartOf(run.Days.Last.AddDays(1)));
+            var firstPage = dataset.FirstPage(run.Code!.Value, series, DayRange.StartOf(run.Days.First), DayRange.StartOf(run.Days.Last.AddDays(1)));
             var fetched = await FetchAllPagesAsync(dataset, series, _connection.Address(firstPage), apiKey, cancellationToken);
             if (fetched.Failure is not null)
             {
@@ -92,6 +100,10 @@ public sealed class MassiveHistoricalDataProvider : IHistoricalDataProvider
         var provenance = new DataProvenance(Source, $"massive:{dataset.Name}", retrievedAt, _connectorVersion);
         return new ProviderResponse<TEvent>(provenance, fetchedDays);
     }
+
+    private static ProviderResponse<TEvent> NotCovered<TEvent>(string message)
+        where TEvent : struct, IMarketDataEvent
+        => new(new ProviderFailure(ProviderFailureReason.NotCovered, message));
 
     private async Task<List<CodeRun>> RunsOfSameCodeAsync(InstrumentId instrument, DayRange days, CancellationToken cancellationToken)
     {

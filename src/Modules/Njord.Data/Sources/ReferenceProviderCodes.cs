@@ -19,6 +19,15 @@ public sealed class ReferenceProviderCodes : IProviderCodes
     }
 
     /// <inheritdoc />
-    public Task<string?> FindCodeAsync(InstrumentId instrument, DataSource source, DateOnly day, CancellationToken cancellationToken)
-        => _resolver.FindCodeAsync(instrument, IdentifierScheme.ForSource(source), day, cancellationToken);
+    public async Task<ProviderCode?> FindCodeAsync(InstrumentId instrument, DataSource source, DateOnly day, CancellationToken cancellationToken)
+    {
+        var code = await _resolver.FindCodeAsync(instrument, IdentifierScheme.ForSource(source), day, cancellationToken).ConfigureAwait(false);
+        if (code is null)
+        {
+            return null;
+        }
+
+        var symbol = await _resolver.FindSymbolAsync(instrument, day, cancellationToken).ConfigureAwait(false);
+        return new ProviderCode(code, symbol?.Class ?? NjordSymbolClass.None);
+    }
 }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Njord.Domain.Time;
 
 namespace Njord.Business.Tests.MarketData;
 
@@ -8,6 +9,7 @@ internal sealed class MassiveStub : HttpMessageHandler
 {
     private readonly List<(long StartMillisecond, string Json)> _bars = [];
 
+    private readonly List<string> _futureBars = [];
     private readonly List<string> _splits = [];
     private readonly List<string> _dividends = [];
 
@@ -26,6 +28,10 @@ internal sealed class MassiveStub : HttpMessageHandler
     /// <summary>Publishes a minute bar starting at <paramref name="startMillisecond"/>.</summary>
     public void PublishBar(long startMillisecond, decimal close)
         => _bars.Add((startMillisecond, FormattableString.Invariant($$"""{"t":{{startMillisecond}},"o":{{close}},"h":{{close}},"l":{{close}},"c":{{close}},"v":100}""")));
+
+    /// <summary>Publishes a minute bar of a future, which Massive serves apart from the shares.</summary>
+    public void PublishFutureBar(Timestamp start, decimal close, int contracts)
+        => _futureBars.Add(FormattableString.Invariant($$"""{"window_start":{{start.Nanoseconds}},"open":{{close}},"high":{{close}},"low":{{close}},"close":{{close}},"volume":{{contracts}}}"""));
 
     /// <summary>Publishes a split: <paramref name="to"/> shares for each share held.</summary>
     public void PublishSplit(DateOnly day, int to)
@@ -61,6 +67,12 @@ internal sealed class MassiveStub : HttpMessageHandler
         }
 
         Calls++;
+
+        if (path.StartsWith("/futures/v1/aggs/", StringComparison.Ordinal))
+        {
+            Tickers.Add(path.Split('/')[^1]);
+            return Answer(_futureBars);
+        }
 
         // .../ticker/{ticker}/range/1/minute/{from}/{to}?...
         var segments = path.Split('/');

@@ -88,7 +88,7 @@ public sealed class InstrumentImportTests : IDisposable
     public async Task Every_future_of_a_product_is_imported_at_once_and_again_changes_nothing()
     {
         // Given the E-mini S&P 500 futures listed by Massive
-        _stub.Publish("futures/v1/contracts?product_code=ES&type=single&limit=1000", """
+        _stub.Publish("futures/v1/contracts?product_code=ES&type=single&date.gte=2026-12-18&date.lte=2026-12-22&sort=date.desc&limit=1000", """
             {"status":"OK","results":[
              {"ticker":"ESH7","product_code":"ES","name":"ESH7 Future","type":"single","first_trade_date":"2022-03-18","last_trade_date":"2027-03-19"},
              {"ticker":"ESM7","product_code":"ES","name":"ESM7 Future","type":"single","first_trade_date":"2022-06-17","last_trade_date":"2027-06-18"}]}
@@ -109,8 +109,8 @@ public sealed class InstrumentImportTests : IDisposable
     public async Task New_index_option_root_is_imported_once_added_to_the_configuration()
     {
         // Given options of a root the configuration does not know yet, written on the S&P 500
-        _stub.Publish("v3/reference/options/contracts?underlying_ticker=I%3ASPX&as_of=2026-12-22&limit=1000", """
-            {"status":"OK","results":[{"ticker":"O:SPXZ270115C06000000","underlying_ticker":"I:SPX","contract_type":"call","expiration_date":"2027-01-15","strike_price":6000}]}
+        _stub.Publish("v3/reference/options/contracts?underlying_ticker=SPX&as_of=2026-12-22&limit=1000", """
+            {"status":"OK","results":[{"ticker":"O:SPXZ270115C06000000","underlying_ticker":"SPX","cfi":"OCEICS","contract_type":"call","expiration_date":"2027-01-15","strike_price":6000}]}
             """);
         var before = await ImportAsync("OPT:SPXZ");
 

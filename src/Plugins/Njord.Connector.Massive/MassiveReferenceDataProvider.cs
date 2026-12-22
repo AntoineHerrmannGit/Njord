@@ -71,7 +71,7 @@ public sealed class MassiveReferenceDataProvider : IReferenceDataProvider
         var calls = new MassiveReferenceCalls(_connection, apiKey);
         if (chain.Class == NjordSymbolClass.Future)
         {
-            return await MassiveFutureReference.DescribeChainAsync(calls, chain, cancellationToken).ConfigureAwait(false);
+            return await MassiveFutureReference.DescribeChainAsync(calls, chain, day, cancellationToken).ConfigureAwait(false);
         }
 
         return await MassiveOptionReference.DescribeChainAsync(calls, chain, day, cancellationToken).ConfigureAwait(false);
