@@ -9,8 +9,7 @@ namespace Njord.Strategies.Indicators;
 internal sealed class FollowedIndicator
 {
     private readonly StrategyInstrument _instrument;
-    private readonly bool _isPeriodGiven;
-    private BarPeriod? _period;
+    private readonly BarSelection _bars;
     private Price _lastClose = Price.Undefined;
 
     /// <summary>Follows the bars of <paramref name="period"/>, or of the first length received when it is null.</summary>
@@ -18,8 +17,7 @@ internal sealed class FollowedIndicator
     {
         Indicator = indicator;
         _instrument = instrument;
-        _period = period;
-        _isPeriodGiven = period is not null;
+        _bars = new BarSelection(instrument, period, indicator.GetType().Name);
     }
 
     public Indicator Indicator { get; }
@@ -28,21 +26,10 @@ internal sealed class FollowedIndicator
     /// <exception cref="InvalidOperationException">Bars of several lengths arrive, and none was chosen.</exception>
     public void Update(in Bar bar)
     {
-        if (bar.Instrument != _instrument.Id)
-        {
-            return;
-        }
-
-        _period ??= bar.Period;
-        if (bar.Period == _period.Value)
+        if (_bars.Contains(in bar))
         {
             _lastClose = bar.Close;
             Indicator.Update(in bar);
-        }
-        else if (!_isPeriodGiven)
-        {
-            throw new InvalidOperationException(
-                $"{Indicator.GetType().Name} on {_instrument.Symbol} receives bars of {_period} and of {bar.Period}: tell which ones to Follow.");
         }
     }
 

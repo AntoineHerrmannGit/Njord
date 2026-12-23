@@ -402,6 +402,7 @@ La conversion entre virgule fixe et `double` est faite à la frontière, par des
 - **Deux niveaux** (décision du 23/12/2026) : la classe de base `Strategy` pour la technique, l'assemblage de briques (signaux, filtres, taille, sorties) pour le métier.
 - **Libertés** (décision du 23/12/2026) : fichiers, réseau et threads sont permis ; l'auteur répond alors de la reproductibilité. Seule l'horloge du système est interdite. Les ordres ne partent que pendant un événement, sur son thread (`StrategyRunner`, `TurnCheckedContext`), sinon leur ordre changerait d'une exécution à l'autre.
 - **Indicateurs** (`Njord.Analytics`, `ANA-02`) : mis à jour barre après barre, en `double`, sans allocation et à un coût qui ne dépend pas de la longueur (sommes glissantes), les mêmes pour les graphiques et les stratégies. Une stratégie les suit par `Follow` : ils sont mis à jour avant elle, et recalés lors d'un changement de capital, car les prix restent bruts.
+- **Briques** (`Bricks`, `STRAT-06`) : `ComposedStrategy` décrit chaque instrument avec `StrategyBuilder` ; `BrickTrader` décide à la fin de chaque barre et envoie les ordres. Une brique déclare ce dont elle dépend, et n'est mise à jour qu'une fois par barre, après ses dépendances. Le stop et l'objectif sont de vrais ordres, que les briques recalent lors d'un split, car le moteur ne modifie jamais un ordre en attente.
 - Le module ne connaît pas le moteur : `StrategyRunner` reçoit les événements, et `Njord.Engine` s'y branchera par un adaptateur (étape 14).
 
 ### 10.2 Mode d'exécution selon le contexte

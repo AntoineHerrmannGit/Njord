@@ -42,6 +42,7 @@ public sealed class StrategyRunner
         try
         {
             _strategy.OnStarted();
+            _strategy.StartBricks();
         }
         finally
         {
@@ -83,6 +84,7 @@ public sealed class StrategyRunner
         {
             _strategy.UpdateIndicators(in bar);
             _strategy.OnBar(in bar);
+            _strategy.TellBricks(in bar);
         }
         finally
         {
@@ -126,6 +128,7 @@ public sealed class StrategyRunner
         {
             _strategy.RescaleIndicators(action);
             _strategy.OnCorporateAction(action);
+            _strategy.TellBricks(action);
         }
         finally
         {
@@ -172,6 +175,7 @@ public sealed class StrategyRunner
         try
         {
             _strategy.OnOrderEvent(in order, in orderEvent);
+            _strategy.TellBricks(in order, in orderEvent);
         }
         finally
         {
@@ -186,6 +190,7 @@ public sealed class StrategyRunner
         try
         {
             _strategy.OnDerivativeEvent(in derivativeEvent);
+            _strategy.TellBricks(in derivativeEvent);
         }
         finally
         {

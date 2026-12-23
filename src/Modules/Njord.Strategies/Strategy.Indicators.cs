@@ -24,7 +24,7 @@ public abstract partial class Strategy
         where TIndicator : Indicator
     {
         ArgumentNullException.ThrowIfNull(indicator);
-        if (_indicators.Any(followed => ReferenceEquals(followed.Indicator, indicator)))
+        if (IsFollowed(indicator))
         {
             throw new ArgumentException("This indicator is already followed: it would receive each bar twice.", nameof(indicator));
         }
@@ -32,6 +32,10 @@ public abstract partial class Strategy
         _indicators.Add(new FollowedIndicator(indicator, InstrumentOf(instrument), period));
         return indicator;
     }
+
+    /// <summary>True when <paramref name="indicator"/> is already kept up to date.</summary>
+    internal bool IsFollowed(Indicator indicator)
+        => _indicators.Any(followed => ReferenceEquals(followed.Indicator, indicator));
 
     internal void UpdateIndicators(in Bar bar)
     {
