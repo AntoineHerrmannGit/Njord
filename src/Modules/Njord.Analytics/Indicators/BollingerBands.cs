@@ -3,7 +3,7 @@ namespace Njord.Analytics.Indicators;
 /// <summary>A simple moving average, its value, between two bands a number of standard deviations away.</summary>
 public sealed class BollingerBands : SeriesIndicator
 {
-    private readonly RollingWindow _window;
+    private readonly RollingMoments _moments;
     private readonly double _width;
     private double _deviation = double.NaN;
 
@@ -12,7 +12,7 @@ public sealed class BollingerBands : SeriesIndicator
     public BollingerBands(int length = 20, double width = 2d)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        _window = new RollingWindow(CheckLength(length, 2));
+        _moments = new RollingMoments(CheckLength(length, 2));
         _width = width;
     }
 
@@ -27,11 +27,11 @@ public sealed class BollingerBands : SeriesIndicator
     /// <inheritdoc />
     protected override void Add(double value)
     {
-        _window.Add(value);
-        if (_window.IsFull)
+        _moments.Add(value);
+        if (_moments.IsFull)
         {
-            var mean = _window.Mean();
-            _deviation = _window.StandardDeviation(mean);
+            var mean = _moments.Mean;
+            _deviation = _moments.StandardDeviation;
             Publish(mean);
         }
     }
@@ -39,7 +39,7 @@ public sealed class BollingerBands : SeriesIndicator
     /// <inheritdoc />
     protected override void RescaleSeries(double factor)
     {
-        _window.Rescale(factor);
+        _moments.Rescale(factor);
         _deviation *= factor;
         RescaleValues(factor);
     }

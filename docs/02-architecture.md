@@ -401,7 +401,7 @@ La conversion entre virgule fixe et `double` est faite à la frontière, par des
 - La stratégie ne voit de Njord que l'API de stratégie : elle hérite de `Strategy`, dont le contexte (`IStrategyContext`) donne données, ordres, positions, journal et horloge ; jamais les connecteurs. Le contrat est décrit dans [07-strategies.md](07-strategies.md).
 - **Deux niveaux** (décision du 23/12/2026) : la classe de base `Strategy` pour la technique, l'assemblage de briques (signaux, filtres, taille, sorties) pour le métier.
 - **Libertés** (décision du 23/12/2026) : fichiers, réseau et threads sont permis ; l'auteur répond alors de la reproductibilité. Seule l'horloge du système est interdite. Les ordres ne partent que pendant un événement, sur son thread (`StrategyRunner`, `TurnCheckedContext`), sinon leur ordre changerait d'une exécution à l'autre.
-- **Indicateurs** (`Njord.Analytics`, `ANA-02`) : mis à jour barre après barre, en `double`, sans allocation, les mêmes pour les graphiques et les stratégies. Une stratégie les suit par `Follow` : ils sont mis à jour avant elle, et recalés lors d'un changement de capital, car les prix restent bruts.
+- **Indicateurs** (`Njord.Analytics`, `ANA-02`) : mis à jour barre après barre, en `double`, sans allocation et à un coût qui ne dépend pas de la longueur (sommes glissantes), les mêmes pour les graphiques et les stratégies. Une stratégie les suit par `Follow` : ils sont mis à jour avant elle, et recalés lors d'un changement de capital, car les prix restent bruts.
 - Le module ne connaît pas le moteur : `StrategyRunner` reçoit les événements, et `Njord.Engine` s'y branchera par un adaptateur (étape 14).
 
 ### 10.2 Mode d'exécution selon le contexte

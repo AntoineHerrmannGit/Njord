@@ -87,6 +87,7 @@ protected override void OnStarted()
 | `Sma`, `Ema`, `Wma` | Moyenne simple, exponentielle, pondérée | |
 | `Highest`, `Lowest` | Plus haut, plus bas des dernières valeurs, l'actuelle comprise | |
 | `StandardDeviation` | Écart type, divisé par le nombre de valeurs | |
+| `Skewness` | Asymétrie : négative quand les plus grands écarts sont sous la moyenne ; se lit plutôt sur des rendements | |
 | `ZScore` | Écart à la moyenne, en écarts types | |
 | `RateOfChange` | Variation en fraction (0,05 = 5 %) | |
 | `BollingerBands` | Moyenne simple | `Upper`, `Lower` |
@@ -98,6 +99,8 @@ protected override void OnStarted()
 | `Vwap` | Prix moyen pondéré par les volumes | `Restart()` à l'ouverture |
 | `Twap` | Prix moyen dans le temps, sans tenir compte des volumes ; un moment sans échange compte à la dernière clôture | `Restart()` à l'ouverture, sinon la nuit compte aussi |
 | `OnBalanceVolume` | Volumes des hausses moins ceux des baisses | |
+
+**Coût.** Il ne dépend pas de la longueur : une moyenne sur 200 barres coûte à peu près autant que sur 20. Une nouvelle valeur corrige des sommes au lieu de tout recalculer ; un recalcul complet, à chaque fois que toutes les valeurs ont été remplacées, efface les erreurs d'arrondi.
 
 **Conventions.** Une moyenne exponentielle ou de Wilder part de la moyenne simple des premières valeurs. L'ATR compte la première barre, l'ADX commence à la deuxième. Un autre logiciel peut donc différer un peu sur les premières valeurs. Les tests comparent chaque indicateur à un calcul indépendant fait avec pandas.
 

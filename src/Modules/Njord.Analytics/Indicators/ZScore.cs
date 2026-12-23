@@ -6,28 +6,28 @@ namespace Njord.Analytics.Indicators;
 /// </summary>
 public sealed class ZScore : SeriesIndicator
 {
-    private readonly RollingWindow _window;
+    private readonly RollingMoments _moments;
 
     /// <summary>Creates the indicator over the last <paramref name="length"/> values.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="length"/> is below 2.</exception>
     public ZScore(int length)
-        => _window = new RollingWindow(CheckLength(length, 2));
+        => _moments = new RollingMoments(CheckLength(length, 2));
 
     /// <inheritdoc />
     protected override void Add(double value)
     {
-        _window.Add(value);
-        if (!_window.IsFull)
+        _moments.Add(value);
+        if (!_moments.IsFull)
         {
             return;
         }
 
-        var mean = _window.Mean();
-        var deviation = _window.StandardDeviation(mean);
+        var mean = _moments.Mean;
+        var deviation = _moments.StandardDeviation;
         Publish(deviation == 0d ? 0d : (value - mean) / deviation);
     }
 
     /// <inheritdoc />
     protected override void RescaleSeries(double factor)
-        => _window.Rescale(factor);
+        => _moments.Rescale(factor);
 }

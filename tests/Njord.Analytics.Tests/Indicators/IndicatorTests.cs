@@ -18,6 +18,7 @@ public sealed class IndicatorTests
             { "Ema", 5, 101.392, 100.27520429749838 },
             { "Wma", 5, 101.59, 100.49733333333333 },
             { "StandardDeviation", 5, 0.544844932067825, 1.4886557694781608 },
+            { "Skewness", 5, -0.30291576872380405, 0.23042105855359918 },
             { "Highest", 5, 103.03, 103.8 },
             { "Lowest", 5, 98.67, 98.39 },
             { "RateOfChange", 6, 0.04437369415978498, -0.023682652457075237 },
@@ -150,7 +151,7 @@ public sealed class IndicatorTests
     {
         // 0.1 has no exact double: the average of equal values is rounded.
         var flat = BarSamples.Bar(0, 0.1m, 0.1m, 0.1m, 0.1m, 0m);
-        Indicator[] indicators = [new ZScore(3), new StandardDeviation(3), new Rsi(2), new Stochastic(2, 1), new Adx(2), new Atr(2), new OnBalanceVolume()];
+        Indicator[] indicators = [new ZScore(3), new StandardDeviation(3), new Skewness(3), new Rsi(2), new Stochastic(2, 1), new Adx(2), new Atr(2), new OnBalanceVolume()];
         var average = new Vwap();
 
         for (var day = 0; day < 6; day++)
@@ -159,7 +160,7 @@ public sealed class IndicatorTests
             average.Update(in flat);
         }
 
-        Assert.Equal([0d, 0d, 50d, 50d, 0d, 0d, 0d], indicators.Select(indicator => indicator.Value));
+        Assert.Equal([0d, 0d, 0d, 50d, 50d, 0d, 0d, 0d], indicators.Select(indicator => indicator.Value));
         Assert.False(average.IsReady);
     }
 
@@ -247,6 +248,7 @@ public sealed class IndicatorTests
             "Ema" => WithValue(new Ema(5)),
             "Wma" => WithValue(new Wma(5)),
             "StandardDeviation" => WithValue(new StandardDeviation(5)),
+            "Skewness" => WithValue(new Skewness(5)),
             "Highest" => WithValue(new Highest(5) { Input = BarInput.High }),
             "Lowest" => WithValue(new Lowest(5) { Input = BarInput.Low }),
             "RateOfChange" => WithValue(new RateOfChange(5)),
