@@ -26,6 +26,19 @@
         "resolved": "6.0.0",
         "contentHash": "UcSjPsst+DfAdJGVDsu346FX0ci0ah+lw3WRtn18NUwEqRt70HaOQ7lI72vy3+1LxtqI3T5GWwV39rQSrCzAeg=="
       },
+      "Microsoft.CodeAnalysis.Analyzers": {
+        "type": "Transitive",
+        "resolved": "5.9.0",
+        "contentHash": "jMNOo+uoBGiWbZ6Wx0dqU93r5WD4P5WnIRZdoz67RP5N09OUetHgAbo4L7hihOH1NHdD2TgW5/l+SP4gQukwww=="
+      },
+      "Microsoft.CodeAnalysis.Common": {
+        "type": "Transitive",
+        "resolved": "5.13.0",
+        "contentHash": "3Yh1eSLhMvki0prAEsJPJpp4dl+k3XrGpWwF9mc5aZXJmoHgnM72WoW8rRr+GpYe+L7+tw6mnI36PCR8Q8Fj+w==",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Analyzers": "5.9.0"
+        }
+      },
       "Microsoft.Extensions.Configuration.Binder": {
         "type": "Transitive",
         "resolved": "10.0.13",
@@ -339,6 +352,12 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "njord.analytics": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
       "njord.backtest": {
         "type": "Project",
         "dependencies": {
@@ -411,8 +430,10 @@
           "Njord.Plugins": "[1.0.0, )",
           "Njord.Plugins.Abstractions": "[1.0.0, )",
           "Njord.Reference": "[1.0.0, )",
+          "Njord.Scripting": "[1.0.0, )",
           "Njord.Security": "[1.0.0, )",
-          "Njord.Storage": "[1.0.0, )"
+          "Njord.Storage": "[1.0.0, )",
+          "Njord.Strategies": "[1.0.0, )"
         }
       },
       "njord.platform": {
@@ -454,6 +475,16 @@
           "Njord.Domain": "[1.0.0, )"
         }
       },
+      "njord.scripting": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.CSharp": "[5.13.0, )",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
+          "Njord.Analytics": "[1.0.0, )",
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Strategies": "[1.0.0, )"
+        }
+      },
       "njord.security": {
         "type": "Project"
       },
@@ -468,7 +499,26 @@
           "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
           "Njord.Reference": "[1.0.0, )",
+          "Njord.Strategies": "[1.0.0, )",
           "ParquetSharp": "[26.0.0, )"
+        }
+      },
+      "njord.strategies": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
+          "Njord.Analytics": "[1.0.0, )",
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
+      "Microsoft.CodeAnalysis.CSharp": {
+        "type": "CentralTransitive",
+        "requested": "[5.13.0, )",
+        "resolved": "5.13.0",
+        "contentHash": "vMvpCybWy/IpjAwV9ADLBalQ/QWxwNlqCodFgqAqChdIqj/J17Nfr4upaQgmWrKZf5MsBc+RwWw7WPG9/T3EyQ==",
+        "dependencies": {
+          "Microsoft.CodeAnalysis.Analyzers": "5.9.0",
+          "Microsoft.CodeAnalysis.Common": "[5.13.0]"
         }
       },
       "Microsoft.Extensions.Configuration": {

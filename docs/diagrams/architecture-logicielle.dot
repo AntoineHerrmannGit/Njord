@@ -118,6 +118,7 @@ digraph NjordArchitecture {
   scripting -> strategy  [label=" IStrategyCompiler", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
   storage   -> data      [label=" IMarketDataStore", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
   storage   -> reference;
+  storage   -> strategy  [label=" IStrategyFiles", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
   storage   -> execution [label=" IEventJournal", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
   conn      -> data      [label=" fournisseurs", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
   conn      -> execution [label=" venues", fontname="Segoe UI", fontsize=9, fontcolor="#00897B"];
@@ -154,7 +155,7 @@ digraph NjordArchitecture {
   // ================================================================== Hosts : composition (gris)
   edge [color="#90A4AE", penwidth=1];
   app    -> uicore;
-  host   -> bus;      host -> storage;   host -> platform;
+  host   -> bus;      host -> storage;   host -> platform; host -> scripting; host -> strategy;
   host   -> data;     host -> reference; host -> pricing; host -> monitoring; host -> security; host -> backtest;
   live   -> engine;   live -> scripting; live -> storage; live -> bus; live -> monitoring;
   worker -> optimization; worker -> scripting; worker -> storage; worker -> backtest; worker -> reference; worker -> platform;

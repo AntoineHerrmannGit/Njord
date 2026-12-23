@@ -11,6 +11,8 @@ using Njord.Storage.MarketData;
 using Njord.Storage.Rates;
 using Njord.Storage.Reference;
 using Njord.Storage.Runs;
+using Njord.Storage.Strategies;
+using Njord.Strategies.Library;
 
 namespace Njord.Storage;
 
@@ -75,6 +77,22 @@ public static class StorageServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(section);
         AddDataFolder(services, section);
         services.AddSingleton<IBacktestRunStore, FolderBacktestRunStore>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the <see cref="IStrategyFiles"/> of the folder of the strategies named in <paramref name="section"/>;
+    /// nothing is created on disk, ever: their author does.
+    /// </summary>
+    /// <param name="services">The services of the process.</param>
+    /// <param name="section">The section <c>Njord:Data</c> of the configuration.</param>
+    public static IServiceCollection AddStrategyFiles(this IServiceCollection services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(section);
+        AddDataFolder(services, section);
+        services.AddSingleton<IStrategyFiles>(provider
+            => new FolderStrategyFiles(provider.GetRequiredService<IOptions<MarketDataStoreOptions>>().Value.StrategiesFolderOrDefault()));
         return services;
     }
 

@@ -11,7 +11,8 @@ internal static class Program
     /// with <c>import-instruments</c>, imports instruments into the reference (<see cref="ImportInstrumentsCommand"/>);
     /// with <c>update-corporate-actions</c>, updates splits and dividends (<see cref="UpdateCorporateActionsCommand"/>);
     /// with <c>update-rate-curves</c>, downloads the rate curves (<see cref="UpdateRateCurvesCommand"/>);
-    /// with <c>run-backtest</c>, runs a backtest (<see cref="RunBacktestCommand"/>).
+    /// with <c>run-backtest</c>, runs a backtest (<see cref="RunBacktestCommand"/>);
+    /// with <c>check-strategies</c>, compiles the strategies (<see cref="CheckStrategiesCommand"/>).
     /// </summary>
     public static async Task<int> Main(string[] args)
     {
@@ -38,6 +39,11 @@ internal static class Program
         if (RunBacktestCommand.IsAsked(args))
         {
             return await RunBacktestCommand.RunAsync(args, Console.Out, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        if (CheckStrategiesCommand.IsAsked(args))
+        {
+            return await CheckStrategiesCommand.RunAsync(args, Console.Out, CancellationToken.None).ConfigureAwait(false);
         }
 
         using var host = HostComposition.CreateBuilder(args).Build();

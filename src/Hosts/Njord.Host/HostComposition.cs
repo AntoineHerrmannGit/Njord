@@ -14,9 +14,12 @@ using Njord.Platform;
 using Njord.Plugins;
 using Njord.Reference;
 using Njord.Reference.CorporateActions;
+using Njord.Scripting;
 using Njord.Storage;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
+using Njord.Strategies;
+using Njord.Strategies.Library;
 
 namespace Njord.Host;
 
@@ -33,7 +36,7 @@ public static class HostComposition
     /// <summary>Section of the bus router.</summary>
     public const string BusSection = "Njord:Bus";
 
-    /// <summary>Section of the data: data folder, secrets file.</summary>
+    /// <summary>Section of the data: data folder, secrets file, folder of the strategies.</summary>
     public const string DataSection = "Njord:Data";
 
     /// <summary>Section of the instrument reference: market rules and trading calendars.</summary>
@@ -80,6 +83,9 @@ public static class HostComposition
             .AddSharedHttpClient()
             .AddMarketDataHistory(data)
             .AddRateCurves(data)
+            .AddStrategyFiles(data)
+            .AddStrategyCompiler()
+            .AddStrategyLibrary()
             .AddPlugins(builder.Configuration, Process);
         builder.Services.AddHostedService<BusRouterService>();
         builder.Services.AddHostedService<PluginReportService>();
@@ -124,6 +130,13 @@ public static class HostComposition
     {
         ArgumentNullException.ThrowIfNull(host);
         return host.Services.GetRequiredService<RateCurveUpdate>();
+    }
+
+    /// <summary>The strategies of the user of <paramref name="host"/>.</summary>
+    public static StrategyLibrary StrategiesOf(IHost host)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        return host.Services.GetRequiredService<StrategyLibrary>();
     }
 
     /// <summary>What runs the backtests of <paramref name="host"/>, each in a process.</summary>
