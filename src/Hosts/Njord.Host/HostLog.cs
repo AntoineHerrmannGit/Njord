@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using Njord.Bus.Sockets;
+using Njord.Contracts.Backtests;
 using Njord.Contracts.History;
 using Njord.Contracts.Reference;
 using Njord.Data.Rates;
@@ -66,4 +67,16 @@ internal static partial class HostLog
 
     [LoggerMessage(EventId = 3022, Level = LogLevel.Error, Message = "Update of the rate curve {Curve} failed.")]
     public static partial void RateCurveUpdateFailed(ILogger logger, RateCurveId curve, Exception exception);
+
+    [LoggerMessage(EventId = 3023, Level = LogLevel.Information, Message = "Backtest {BacktestId} started.")]
+    public static partial void BacktestStarted(ILogger logger, Guid backtestId);
+
+    [LoggerMessage(EventId = 3024, Level = LogLevel.Information, Message = "Backtest {BacktestId} finished: {Outcome}. {Problems}")]
+    public static partial void BacktestFinished(ILogger logger, Guid backtestId, BacktestOutcome outcome, IReadOnlyList<string> problems);
+
+    [LoggerMessage(EventId = 3025, Level = LogLevel.Error, Message = "Backtest {BacktestId} failed.")]
+    public static partial void BacktestFailed(ILogger logger, Guid backtestId, Exception exception);
+
+    [LoggerMessage(EventId = 3026, Level = LogLevel.Warning, Message = "Backtest {BacktestId} rejected: {Reason}")]
+    public static partial void BacktestRejected(ILogger logger, Guid backtestId, string reason);
 }

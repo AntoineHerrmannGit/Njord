@@ -60,6 +60,9 @@ public sealed record BacktestManifest
     /// <summary>Identity of the run.</summary>
     public string Id { get; }
 
+    /// <summary>What the user calls it; null when it has no name.</summary>
+    public string? Name { get; init; }
+
     /// <summary>Name and version of the agent.</summary>
     public string Agent { get; }
 

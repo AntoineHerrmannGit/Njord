@@ -51,7 +51,7 @@ flowchart LR
     UI <--> Bus
     Host <--> Bus
     Live <--> Bus
-    Workers <--> Bus
+    Host <-- "entrée / sortie standard" --> Workers
     Py <--> Bus
     Connectors2 <--> Pipeline
 ```
@@ -61,7 +61,7 @@ flowchart LR
 | **UI** | Interface Avalonia, plugins d'interface. Ne fait aucun calcul métier lourd. | Lancé par l'utilisateur ; démarre le Host s'il ne tourne pas. Peut être fermé ou planter sans effet sur les autres processus. | J1 |
 | **Host** | Services partagés : ingestion et stockage de market data, référentiel, persistance, pricing à la demande, monitoring, supervision des workers. Lance et surveille les workers. | Démarré par l'UI ou en mode headless (service). | J1 |
 | **Live** | Le **hot path complet** : connecteurs temps réel (data et brokers), carnet, stratégies live, risque pré-trade, gestion des ordres, journal d'événements. | Processus dédié et indépendant. Il continue de trader si l'UI ou le Host tombent. Il reprend son état en rejouant son journal. | J2 |
-| **Workers** | Backtests et optimisation, un processus par lot de calcul. Isolent les stratégies non fiables et exploitent tous les cœurs (`OPT-04`). | Créés à la demande par le Host, détruits en fin de tâche. | J1 |
+| **Workers** | Backtests et optimisation, un processus par lot de calcul. Isolent les stratégies non fiables et exploitent tous les cœurs (`OPT-04`). | Créés à la demande par le Host, détruits en fin de tâche. Ils ne sont pas sur le bus : le Host leur parle par leurs entrée et sortie standard et relaie sur le bus ([04-protocole-bus.md](04-protocole-bus.md) §13). | J1 |
 | **Python** | Prototypage et notebooks via un client du bus (`STRAT-04`). | Optionnel, lancé par l'utilisateur. | J2 |
 
 Tous les processus tournent sur le même poste (`NF-05`). En J1, la topologie se limite à UI, Host et Workers.
@@ -163,7 +163,9 @@ Le moteur est construit avant l'écriture des stratégies en script, et sans en 
   - quantité : sans limite par défaut, ou une part du volume, partagée entre les ordres d'un même sens.
 - **Frais** (`ICostModel`, `CommissionModel`) : par ordre, par unité, en fraction de la valeur, avec un minimum par ordre, et taxes à l'achat et à la vente. Un ordre exécuté en plusieurs fois paie autant qu'en une fois. Les frais sont dans l'événement d'exécution, dans la devise de l'instrument. Chaque instrument doit avoir un barème, même gratuit. Pas de modèle d'impact de marché pour l'instant.
 - **Prix bruts** : splits et dividendes modifient la position et les liquidités (§6.1).
-- **Le Host prépare, le Worker calcule** à partir des fichiers locaux, sans réseau. Une donnée manquante arrête le backtest avant son départ. Le manifeste garde les réglages et la date de connaissance des données.
+- **Le Host lance, le Worker calcule** à partir des fichiers locaux, sans réseau ni secret. Une donnée manquante arrête le backtest avant son départ ; elle n'est pas téléchargée d'office. Le manifeste garde les réglages et la date de connaissance des données.
+- **Lancement** (`BacktestRunner`, demande JSON : [06-backtest.md](06-backtest.md)) : par la commande `run-backtest` ou par le bus. `BacktestPlanner` trouve les instruments par leur symbole, avec leurs règles de marché ; l'agent vient d'une `ITradingAgentFactory`, choisie par son nom. Le Host donne au Worker son dossier de données et ses règles de marché, pour que les deux aient toujours les mêmes.
+- **Instrument présent une partie de la période** (option échue, titre coté ou radié en cours de route) : son historique n'est exigé et lu que pour ces jours.
 - **Ordres** (`OrderManager`, `Njord.Execution`) : seul à modifier les ordres. La stratégie envoie, modifie, annule ; la venue accepte, déclenche, exécute, fait expirer. `OrderChecker` refuse ce qu'une venue ne pourrait pas prendre : instrument hors session ou expiré, quantité hors lot, prix hors grille, ordre immédiat sur un marché fermé. Les limites de risque sont un autre contrôle (`Njord.Risk`). Chaque fait est transmis à un `IOrderListener`, qui peut envoyer d'autres ordres aussitôt.
 - **Expiration** : décidée par la venue, une fois la donnée confrontée jusqu'à l'heure de fin. Avec des barres journalières, connues après la clôture, un ordre jour doit d'abord être confronté à la barre du jour.
 - **Portefeuille** (`TradingPortfolio`, `Njord.Portfolio`) : écoute les exécutions et tient les positions, au coût moyen, et les liquidités par devise de règlement (une action en pence se règle en livres).
@@ -467,7 +469,7 @@ Le graphe de briques est **traduit en code C# lisible**, puis compilé comme tou
 
 - **Contexte.** `Njord.Plugins` charge chaque plugin dans son `AssemblyLoadContext`. Un assembly que le processus possède déjà (domaine, modules, contrats) est partagé avec lui, pour que le plugin implémente les ports mêmes du processus ; tout autre dépendance est chargée depuis le dossier du plugin et y reste confinée.
 - **Enregistrement (`ADR-023`).** Avant de construire son conteneur, le processus charge les plugins (`AddPlugins`, dans `Njord.Plugins`) et crée l'`IPluginRegistration` de chacun, qui enregistre ses services, par exemple ses fournisseurs contre `IHistoricalDataProvider`. Il lit ses réglages tout de suite : un réglage invalide fait échouer l'enregistrement, et le plugin n'enregistre alors rien. Un plugin illisible, ou dont l'enregistrement échoue, est écarté et journalisé ; les autres fonctionnent.
-- **Livraison.** Un host ne référence jamais un plugin : il en dépend seulement à la compilation (`ProjectReference` avec `ReferenceOutputAssembly="false"` et `ShipAsPlugin="true"`), et `build/ShipPlugins.targets` copie la sortie du plugin dans `plugins/<projet>/`. Les tests d'architecture n'autorisent cette dépendance qu'à un host, et seulement vers un plugin ou un connecteur.
+- **Livraison.** Un host ne référence jamais un plugin : il en dépend seulement à la compilation (`ProjectReference` avec `ReferenceOutputAssembly="false"` et `ShipAsPlugin="true"`), et `build/ShipPlugins.targets` copie la sortie du plugin dans `plugins/<projet>/`. Le Worker est livré de la même façon dans `worker/` (`ShipAsWorker="true"`, `build/ShipWorker.targets`). Les tests d'architecture n'autorisent cette dépendance qu'à un host, et seulement vers un plugin ou un connecteur.
 - **Premier plugin.** Le Host charge `Njord.Connector.Massive`. Il compose l'historique (§7.1) : store Parquet dans le dossier de données (`Njord:Data:Folder`, par défaut `Njord/data` dans le dossier local de l'utilisateur), fichier de secrets (`Njord:Data:SecretsFile`, par défaut `Njord/secrets.json` dans son dossier itinérant), référentiel d'instruments (`reference/` dans le dossier de données, §7.2) et fournisseurs des plugins. Rien n'est créé sur le disque avant le premier besoin.
 
 ---

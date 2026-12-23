@@ -100,7 +100,7 @@ Un message utilisé comme membre d'un autre message est écrit par son propre s�
 |---|---|
 | 1–99 | Protocole du bus (connexion, abonnements, accusés de réception, heartbeats) |
 | 100–199 | Market data, dont le chargement de l'historique (§11) |
-| 200–299 | Backtests |
+| 200–299 | Backtests (§13) |
 | 300–399 | Stratégies |
 | 400–499 | Ordres et positions |
 | 500–599 | Référentiel d'instruments (§12) |
@@ -114,7 +114,7 @@ Un message utilisé comme membre d'un autre message est écrit par son propre s�
 
 ## 6. Sujets et motifs
 
-- Un **sujet** nomme le contenu d'un message, jamais son destinataire : segments de lettres ASCII, chiffres, `_` ou `-`, séparés par des points, 255 caractères au plus. Exemples : `md.quote.1842`, `backtest.7f3a.progress`.
+- Un **sujet** nomme le contenu d'un message, jamais son destinataire : segments de lettres ASCII, chiffres, `_` ou `-`, séparés par des points, 255 caractères au plus. Exemples : `md.quote.1842`, `backtest.run.7f3a.progress`.
 - Un **motif** désigne une famille de sujets : `*` remplace exactement un segment, `>` (en dernier segment seulement) remplace un ou plusieurs segments restants. `md.quote.*` reçoit `md.quote.1842` mais pas `md.quote` ; `md.>` reçoit `md.quote` et `md.quote.1842`.
 - Les sujets commençant par `_inbox.` sont les boîtes privées des clients, qui reçoivent les réponses à leurs commandes et requêtes.
 
@@ -431,6 +431,28 @@ Une mise à jour des splits et dividendes (`UpdateCorporateActions`) se déroule
 
 ---
 
-## 13. À venir
+## 13. Backtests (plage 200–299)
+
+Un processus demande un backtest au Host, qui l'exécute dans un Worker (`BacktestService`). Les résultats sont des fichiers du dossier de données (`runs/<BacktestId>/`) et ne passent pas sur le bus.
+
+| Id | Message | Genre | Contenu |
+|---|---|---|---|
+| 200 | `RunBacktest` | commande | `BacktestId` (`Guid`, choisi par l'émetteur, aussi le nom du dossier), `Request` (texte JSON : [06-backtest.md](06-backtest.md) §2) |
+| 201 | `StopBacktest` | commande | `BacktestId` |
+| 202 | `BacktestStarted` | événement | `BacktestId` |
+| 203 | `BacktestProgressed` | événement | `BacktestId`, `Day` (jour simulé), `Fraction` (de 0 à 1) |
+| 204 | `BacktestFinished` | événement | `BacktestId`, `Outcome` (`Succeeded`, `Refused`, `HistoryMissing`, `Stopped`, `Failed`), `Problems` (textes), `Missing` (jours à charger, avec les champs de `LoadHistory`), `Summary` (nullable : valeur finale, résultat, rendement, Sharpe, plus forte baisse, positions soldées, jours mal valorisés) |
+
+Sujets (`BacktestTopics`) : `backtest.run`, `backtest.stop`, puis `backtest.run.<BacktestId>.started`, `.progress` et `.finished`. Un écran qui suit tous les backtests s'abonne à `backtest.run.*.*`.
+
+1. L'émetteur s'abonne, puis envoie la commande. Le Host répond aussitôt : acceptée, ou refusée si la demande est illisible, l'identifiant vide ou déjà en cours, ou le Host en arrêt.
+2. `BacktestStarted` est publié quand un Worker est libre ; les backtests en trop attendent leur tour. La progression est publiée au plus quatre fois par seconde ; un backtest court n'en publie pas.
+3. `BacktestFinished` clôt toujours le backtest, même si le Worker plante ou si le Host s'arrête (`Stopped`). Le contenu de la demande (instruments, réglages, historique) est contrôlé par le Worker : ses problèmes arrivent donc ici, avec `Refused` ou `HistoryMissing`.
+
+**Le Worker n'est pas sur le bus** (décision du 23/12/2026). Le Host lui écrit une ligne JSON sur son entrée standard (`BacktestJob`) et lit sa sortie standard, une ligne JSON par message (`BacktestWorkerOutput`), qu'il publie. Fermer l'entrée demande l'arrêt : le Worker s'arrête donc aussi si le Host disparaît. Il est tué s'il tourne encore 5 s plus tard. La commande `run-backtest` fonctionne ainsi sans bus.
+
+---
+
+## 14. À venir
 
 Rien de prévu sur le bus pour J1. La latence de 10 µs au p99 à terme est inscrite en dette technique ([02-architecture.md](02-architecture.md) §18, `DT-01`). Le client Python du bus viendra avec J2 (ADR-019).

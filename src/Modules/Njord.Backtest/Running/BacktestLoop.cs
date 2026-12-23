@@ -27,8 +27,10 @@ internal sealed class BacktestLoop : IReplayHandler
     private readonly BacktestRecorder _recorder;
     private readonly ITradingAgent _agent;
     private readonly IClock _clock;
+    private readonly IProgress<BacktestProgress>? _progress;
     private readonly Dictionary<InstrumentId, MarketDataType> _priceData;
     private readonly HashSet<(InstrumentId Instrument, MarketDataType Type)> _watchedData;
+    private readonly DayRange _days;
     private DateOnly? _day;
     private Timestamp _endOfDay = Timestamp.MinValue;
 
@@ -41,7 +43,8 @@ internal sealed class BacktestLoop : IReplayHandler
         SimulatedVenue venue,
         BacktestRecorder recorder,
         ITradingAgent agent,
-        IClock clock)
+        IClock clock,
+        IProgress<BacktestProgress>? progress)
     {
         _universe = universe;
         _portfolio = portfolio;
@@ -50,6 +53,8 @@ internal sealed class BacktestLoop : IReplayHandler
         _recorder = recorder;
         _agent = agent;
         _clock = clock;
+        _days = definition.Days;
+        _progress = progress;
         _priceData = definition.PriceSeries.ToDictionary(pair => pair.Key, pair => pair.Value.Type);
         _watchedData = definition.WatchedSeries.Select(series => (series.Instrument, series.Type)).ToHashSet();
     }
@@ -175,6 +180,7 @@ internal sealed class BacktestLoop : IReplayHandler
         // A Friday ends with Saturday, since Sunday belongs to Monday.
         _endOfDay = DayRange.StartOf(day.DayOfWeek == DayOfWeek.Friday ? day.AddDays(2) : day.AddDays(1));
         _portfolio.PayUntil(day);
+        _progress?.Report(BacktestProgress.At(day, _days));
     }
 
     private static DateOnly WeekdayOf(DateOnly day)

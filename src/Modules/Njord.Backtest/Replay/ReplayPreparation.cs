@@ -56,7 +56,8 @@ public sealed class ReplayPreparation
     {
         var notLoaded = new List<DateOnly>();
         var incomplete = new List<DateOnly>();
-        foreach (var day in DayRange.Covering(plan.From, plan.Until).Days)
+        var (from, until) = plan.PeriodOf(coverage.Series);
+        foreach (var day in DayRange.Covering(from, until).Days)
         {
             var version = coverage.AsOf(day, plan.AsOf);
             if (version is null)
@@ -108,7 +109,8 @@ public sealed class ReplayPreparation
     private async Task<IAsyncEnumerable<HistoryDay<TEvent>>> ReadAsync<TEvent>(ReplayPlan plan, SeriesKey series, CancellationToken cancellationToken)
         where TEvent : struct, IMarketDataEvent
     {
-        var result = await _history.GetAsOfAsync<TEvent>(series, plan.From, plan.Until, plan.AsOf, cancellationToken).ConfigureAwait(false);
+        var (from, until) = plan.PeriodOf(series);
+        var result = await _history.GetAsOfAsync<TEvent>(series, from, until, plan.AsOf, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             throw new InvalidOperationException($"{series} was complete, and can no longer be read: {result.Failure}.");

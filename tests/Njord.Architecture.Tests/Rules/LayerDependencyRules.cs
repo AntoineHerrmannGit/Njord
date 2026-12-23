@@ -11,6 +11,9 @@ internal static class LayerDependencyRules
     /// <summary>The application contract every project may reference: the pieces of composition (keyed service factory).</summary>
     private const string CompositionProject = "Njord.Composition";
 
+    /// <summary>The process that the Host starts, and ships beside itself.</summary>
+    private const string WorkerProject = "Njord.Worker";
+
     /// <summary>Pure business libraries the presentation layer may reference directly.</summary>
     private static readonly HashSet<string> _pureBusinessLibraries = ["Njord.Analytics"];
 
@@ -117,7 +120,7 @@ internal static class LayerDependencyRules
 
     /// <summary>
     /// Returns why <paramref name="source"/> may not be built after <paramref name="target"/> without referencing it,
-    /// or null if it may: only a host does so, to ship a plugin in its <c>plugins/</c> folder.
+    /// or null if it may: only a host does so, to ship a plugin in its <c>plugins/</c> folder, or the Worker it starts.
     /// </summary>
     public static string? FindBuildDependencyViolation(SolutionProject source, SolutionProject target)
     {
@@ -128,7 +131,9 @@ internal static class LayerDependencyRules
             return "only a host depends on a project at build time without referencing it";
         }
 
-        return target.IsLoadedDynamically ? null : $"a host ships only plugins and connectors ({target.Name})";
+        return target.IsLoadedDynamically || target.Name == WorkerProject
+            ? null
+            : $"a host ships only plugins, connectors and the Worker ({target.Name})";
     }
 
     private static bool IsAllowedBusinessReference(string source, string target)

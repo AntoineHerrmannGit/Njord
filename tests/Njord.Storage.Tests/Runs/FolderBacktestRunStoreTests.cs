@@ -74,6 +74,8 @@ public sealed class FolderBacktestRunStoreTests : IDisposable
     {
         await _store.SaveAsync(Manifest("run-1"), Result(), TestContext.Current.CancellationToken);
 
+        Assert.True(_store.Contains("run-1"));
+        Assert.False(_store.Contains("run-2"));
         await Assert.ThrowsAsync<IOException>(() => _store.SaveAsync(Manifest("run-1"), Result(), TestContext.Current.CancellationToken));
         Assert.Throws<ArgumentException>(() => Manifest("../elsewhere"));
     }

@@ -86,10 +86,15 @@ internal sealed class BacktestFixture
         await StoreAsync(Series(instrument, Daily), bars);
     }
 
-    public async Task StoreAsync<TEvent>(SeriesKey series, params TEvent[] events)
+    public Task StoreAsync<TEvent>(SeriesKey series, params TEvent[] events)
+        where TEvent : struct, IMarketDataEvent
+        => StoreAsync(series, Period, events);
+
+    /// <summary>Stores only <paramref name="days"/>, as the loader does for an instrument that did not exist on the others.</summary>
+    public async Task StoreAsync<TEvent>(SeriesKey series, DayRange days, params TEvent[] events)
         where TEvent : struct, IMarketDataEvent
     {
-        foreach (var day in Period.Days)
+        foreach (var day in days.Days)
         {
             var ofDay = events.Where(marketEvent => DayRange.DayOf(marketEvent.EventTime) == day).ToArray();
             var provenance = new DataProvenance(_source, "test", DayRange.StartOf(day.AddDays(1)), "1.0.0");

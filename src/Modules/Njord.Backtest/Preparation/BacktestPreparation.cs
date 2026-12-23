@@ -46,6 +46,7 @@ public sealed class BacktestPreparation
         {
             CorporateActions = corporateActions,
             Expiries = ExpiriesOf(definition, universe),
+            DaysOfPartialSeries = PartialSeriesOf(definition, series),
         };
         var preparation = await _replays.PrepareAsync(plan, cancellationToken).ConfigureAwait(false);
         return preparation.Replay is null
@@ -67,6 +68,13 @@ public sealed class BacktestPreparation
         }
 
         return scheduled;
+    }
+
+    /// <summary>The days of the series whose instrument was not listed over the whole period, or expired before its end.</summary>
+    private static Dictionary<SeriesKey, DayRange> PartialSeriesOf(BacktestDefinition definition, List<SeriesKey> series)
+    {
+        var lives = definition.Instruments.ToDictionary(instrument => instrument.Id, instrument => InstrumentLife.Within(instrument, definition.Days)!.Value);
+        return series.Where(candidate => lives[candidate.Instrument] != definition.Days).ToDictionary(candidate => candidate, candidate => lives[candidate.Instrument]);
     }
 
     private static List<ScheduledExpiry> ExpiriesOf(BacktestDefinition definition, TradableUniverse universe)

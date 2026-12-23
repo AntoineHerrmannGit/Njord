@@ -33,6 +33,7 @@
   </Folder>
   <Folder Name="/src/Hosts/">
     <Project Path="src/Hosts/Njord.Host/Njord.Host.csproj" />
+    <Project Path="src/Hosts/Njord.Worker/Njord.Worker.csproj" />
   </Folder>
   <Folder Name="/src/Build/">
     <Project Path="src/Build/Njord.Serialization.Generators/Njord.Serialization.Generators.csproj" />
@@ -63,6 +64,7 @@
     <Project Path="tests/Njord.Serialization.Generators.Tests/Njord.Serialization.Generators.Tests.csproj" />
     <Project Path="tests/Njord.Serialization.Tests/Njord.Serialization.Tests.csproj" />
     <Project Path="tests/Njord.Storage.Tests/Njord.Storage.Tests.csproj" />
+    <Project Path="tests/Njord.Worker.Tests/Njord.Worker.Tests.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/Njord.Benchmarks/Njord.Benchmarks.csproj" />

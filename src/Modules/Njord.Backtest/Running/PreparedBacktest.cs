@@ -15,24 +15,34 @@ public sealed class PreparedBacktest
 {
     private readonly TradableUniverse _universe;
     private readonly MarketReplay _replay;
+    private readonly StandardFillModel _fillModel;
+    private readonly CommissionModel _costModel;
 
     /// <summary>Creates the backtest.</summary>
+    /// <exception cref="ArgumentException">A setting of the fills or of the commissions is out of range.</exception>
     internal PreparedBacktest(BacktestDefinition definition, TradableUniverse universe, MarketReplay replay)
     {
         Definition = definition;
         _universe = universe;
         _replay = replay;
+        _fillModel = new StandardFillModel(universe.TickTables, definition.Fills);
+        _costModel = new CommissionModel(definition.Commissions);
     }
 
     /// <summary>What it runs.</summary>
     public BacktestDefinition Definition { get; }
 
+    /// <summary>Runs the whole period with <paramref name="agent"/>, as the other overload, without telling its progress.</summary>
+    /// <exception cref="InvalidOperationException">The backtest already ran.</exception>
+    public Task<BacktestResult> RunAsync(ITradingAgent agent, CancellationToken cancellationToken)
+        => RunAsync(agent, progress: null, cancellationToken);
+
     /// <summary>
-    /// Runs the whole period with <paramref name="agent"/>. An exception of the agent stops the backtest and comes out
+    /// Runs the whole period with <paramref name="agent"/>, telling each day it reaches to <paramref name="progress"/>. An exception of the agent stops the backtest and comes out
     /// unchanged.
     /// </summary>
     /// <exception cref="InvalidOperationException">The backtest already ran.</exception>
-    public async Task<BacktestResult> RunAsync(ITradingAgent agent, CancellationToken cancellationToken)
+    public async Task<BacktestResult> RunAsync(ITradingAgent agent, IProgress<BacktestProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(agent);
         var clock = _replay.Clock;
@@ -43,10 +53,10 @@ public sealed class PreparedBacktest
             session.Orders,
             _universe.Specs,
             _universe.Sessions,
-            new StandardFillModel(_universe.TickTables, Definition.Fills),
-            new CommissionModel(Definition.Commissions),
+            _fillModel,
+            _costModel,
             new VenueSettings(Definition.PriceSeries.ToDictionary(pair => pair.Key, pair => pair.Value.Type), Definition.OrderDelay));
-        var loop = new BacktestLoop(Definition, _universe, portfolio, session, venue, recorder, agent, clock);
+        var loop = new BacktestLoop(Definition, _universe, portfolio, session, venue, recorder, agent, clock, progress);
 
         session.Start();
         await _replay.RunAsync(loop, cancellationToken).ConfigureAwait(false);
