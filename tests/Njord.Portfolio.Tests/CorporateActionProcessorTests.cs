@@ -2,6 +2,7 @@ using Njord.Domain.CorporateActions;
 using Njord.Domain.Currencies;
 using Njord.Domain.Numerics;
 using Njord.Domain.Trading;
+using Njord.Portfolio.Derivatives;
 using static Njord.Portfolio.Tests.PortfolioFixture;
 
 namespace Njord.Portfolio.Tests;
@@ -15,7 +16,7 @@ public sealed class CorporateActionProcessorTests
     private readonly CorporateActionProcessor _processor;
 
     public CorporateActionProcessorTests()
-        => _processor = new CorporateActionProcessor(_fixture.Portfolio, _fixture.Orders);
+        => _processor = new CorporateActionProcessor(_fixture.Portfolio, _fixture.Orders, _fixture.Derivatives());
 
     [Theory]
     [InlineData(100)]
@@ -90,6 +91,50 @@ public sealed class CorporateActionProcessorTests
         _processor.Process(new Split(Share, _exDate, Now, new ShareRatio(4, 1)));
         Assert.Equal((OrderStatus.Cancelled, true), (_fixture.Orders[stop].Status, _fixture.Orders[other].IsOpen));
         Assert.False(_fixture.Portfolio.PositionOn(Share).IsOpen);
+    }
+
+    [Fact]
+    public void Split_closes_the_options_on_the_share_at_their_last_price()
+    {
+        _fixture.Sell(Option, 2m, 3m);
+        _fixture.Mark(Option, 2.5m);
+        var order = _fixture.Orders.Submit(OrderRequest.Market(Put, OrderSide.Buy, Quantity.FromDecimal(1m), TimeInForce.GoodTillCancelled));
+
+        _processor.Process(new Split(Share, _exDate, Now, new ShareRatio(4, 1)));
+
+        Assert.False(_fixture.Portfolio.PositionOn(Option).IsOpen);
+        Assert.Equal(100_100m, _fixture.Total);
+        Assert.Equal(["#3 ClosedByAdjustment -2 at 2.5"], _fixture.Events.Lines);
+        Assert.Equal(OrderStatus.Cancelled, _fixture.Orders[order].Status);
+    }
+
+    [Theory]
+    [InlineData(5.3, true)]
+    [InlineData(5.6, false)]
+    public void Call_sold_is_assigned_before_a_dividend_worth_more_than_its_time_value(double callPrice, bool isAssigned)
+    {
+        // Given a covered call of strike 10, the share being at 15: a dividend of 0.50 against a time value of 0.30 or 0.60
+        _fixture.Buy(Share, 100m, 15m);
+        _fixture.Sell(Option, 1m, (decimal)callPrice);
+
+        _processor.Process(new CashDividend(Share, _exDate, Now, new Money(0.5m, Usd), _payment));
+
+        // Then the share is gone before the dividend, or still there and entitled to it
+        Assert.Equal(isAssigned, !_fixture.Portfolio.PositionOn(Share).IsOpen);
+        Assert.Equal(isAssigned ? 0 : 1, _fixture.Portfolio.PendingPayments.Count);
+        Assert.Equal(isAssigned ? ["#3 Assigned -1 at 5, -100 of #1"] : [], _fixture.Events.Lines);
+    }
+
+    [Fact]
+    public void Assignment_before_dividends_can_be_turned_off()
+    {
+        _fixture.Mark(Share, 15m);
+        _fixture.Sell(Option, 1m, 5m);
+
+        _fixture.Derivatives(new DerivativeSettings { AssignsBeforeDividends = false })
+            .AssignBefore(new CashDividend(Share, _exDate, Now, new Money(0.5m, Usd), _payment));
+
+        Assert.True(_fixture.Portfolio.PositionOn(Option).IsOpen);
     }
 
     private void Hold(int quantity, decimal price)

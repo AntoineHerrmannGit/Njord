@@ -8,6 +8,7 @@ using Njord.Domain.Trading;
 using Njord.Engine.Instruments;
 using Njord.Execution.Orders;
 using Njord.Portfolio;
+using Njord.Portfolio.Derivatives;
 
 namespace Njord.Business.Tests.Trading;
 
@@ -36,7 +37,8 @@ public sealed class PortfolioLifeTests
         Assert.Empty(universe.Rejections);
         _portfolio = new TradingPortfolio(universe.Specs, CurrencyTable.Iso4217, new Money(100_000m, _euro));
         _orders = new OrderManager(_clock, new OrderChecker(universe.Specs, universe.TickTables, universe.Sessions), _portfolio);
-        _corporateActions = new CorporateActionProcessor(_portfolio, _orders);
+        var derivatives = new DerivativeProcessor(_portfolio, _orders, [], new DerivativeJournal(), new DerivativeSettings());
+        _corporateActions = new CorporateActionProcessor(_portfolio, _orders, derivatives);
         Mark(_euroDollar, 1.25m);
     }
 

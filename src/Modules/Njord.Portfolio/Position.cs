@@ -51,6 +51,11 @@ public readonly record struct Position
     /// <summary>Fees and taxes paid.</summary>
     public decimal Fees { get; private init; }
 
+    /// <summary>
+    /// Part of <see cref="UnrealizedPnl"/> already in the cash, because a future pays its gains and losses every day.
+    /// </summary>
+    public decimal SettledPnl { get; private init; }
+
     /// <summary>Last price known; <see cref="Price.Undefined"/> before the first one.</summary>
     public Price LastPrice { get; private init; }
 
@@ -75,7 +80,7 @@ public readonly record struct Position
         => Kind switch
         {
             PositionKind.Owned => LastPrice.IsDefined ? AmountOf(Quantity, LastPrice.ToDecimal()) : 0m,
-            PositionKind.SettledByDifference => UnrealizedPnl,
+            PositionKind.SettledByDifference => UnrealizedPnl - SettledPnl,
             _ => 0m,
         };
 
@@ -98,14 +103,20 @@ public readonly record struct Position
         var isPartialClose = Quantity.Abs(traded) < Quantity.Abs(Quantity);
         var closed = isPartialClose ? traded : -Quantity;
         var costOfClosed = isPartialClose ? CostBasis * Quantity.Abs(traded).ToDecimal() / Quantity.Abs(Quantity).ToDecimal() : CostBasis;
+        var settledOfClosed = isPartialClose ? SettledPnl * Quantity.Abs(traded).ToDecimal() / Quantity.Abs(Quantity).ToDecimal() : SettledPnl;
         var opened = traded - closed;
         return this with
         {
             Quantity = Quantity + traded,
             CostBasis = CostBasis - costOfClosed + AmountOf(opened, price),
             RealizedPnl = RealizedPnl - AmountOf(closed, price) - costOfClosed,
+            SettledPnl = SettledPnl - settledOfClosed,
         };
     }
+
+    /// <summary>The position once its profit at the last price was paid.</summary>
+    public Position WithProfitSettled()
+        => this with { SettledPnl = UnrealizedPnl };
 
     /// <summary>The position with <paramref name="added"/> units received for nothing, or removed when negative.</summary>
     public Position WithReceived(Quantity added)

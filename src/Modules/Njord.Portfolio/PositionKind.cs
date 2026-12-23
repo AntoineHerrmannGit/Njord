@@ -7,7 +7,8 @@ public enum PositionKind
     Owned = 1,
 
     /// <summary>
-    /// Nothing is paid at the trade: only gains and losses move the cash. Worth its unrealized profit: futures.
+    /// Nothing is paid at the trade: only gains and losses move the cash, when it is closed and at the end of each day.
+    /// Worth the profit not paid yet: futures.
     /// </summary>
     SettledByDifference = 2,
 

@@ -3,7 +3,9 @@ using Njord.Backtest.Replay;
 using Njord.Domain.Calendars;
 using Njord.Domain.CorporateActions;
 using Njord.Domain.Instruments;
+using Njord.Domain.Instruments.Terms;
 using Njord.Domain.MarketData;
+using Njord.Domain.Numerics;
 using static Njord.Backtest.Tests.Replay.ReplayFixture;
 
 namespace Njord.Backtest.Tests.Replay;
@@ -114,6 +116,33 @@ public sealed class MarketReplayTests
 
         Assert.Equal(expected, effectiveAt.ToDateTime().ToString("dd HH:mm", CultureInfo.InvariantCulture));
     }
+
+    [Fact]
+    public async Task Contract_expires_after_its_last_bar_and_the_option_before_the_future()
+    {
+        var days = await _fixture.StoreAsync(Series(1, _days), Bar(1, BarPeriod.OneDay, At(Tuesday, "00:00:00"), 100m));
+        var minutes = MarketDataType.Bars(BarPeriod.OneMinute);
+        var plan = Plan(days) with
+        {
+            Expiries =
+            [
+                ScheduledExpiry.Of(Contract(3, AssetClass.Future), [_days]),
+                ScheduledExpiry.Of(Contract(2, AssetClass.Option), [minutes, _days]),
+                ScheduledExpiry.Of(Contract(4, AssetClass.Option), [minutes, MarketDataType.Trades]),
+            ],
+        };
+
+        var lines = await _fixture.ReplayAsync(plan);
+
+        Assert.Equal(["15 21:00:00 expiry #4", "16 00:00:00 bar 1d #1 100", "16 00:00:00 expiry #2", "16 00:00:00 expiry #3"], lines);
+        Assert.Throws<ArgumentException>(() => ScheduledExpiry.Of(Contract(1, AssetClass.Equity), []));
+    }
+
+    private static InstrumentSpec Contract(int id, AssetClass assetClass)
+        => new(
+            new InstrumentId(id), new Venue("XCBO"), new Currency("USD"), assetClass, QuoteConvention.Price, new TickTableId(0),
+            TradingCalendarId.Continuous, Quantity.FromDecimal(1m), Multiplier.One, At(Tuesday, "21:00:00"), InstrumentId.None, Price.Undefined,
+            OptionRight.None, ExerciseStyle.None, Currency.None, Currency.None);
 
     [Fact]
     public async Task Error_of_the_handler_stops_the_replay()

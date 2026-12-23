@@ -1,5 +1,6 @@
 using Njord.Domain.Calendars;
 using Njord.Domain.CorporateActions;
+using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 
 namespace Njord.Backtest.Replay;
@@ -18,6 +19,9 @@ public interface IReplayHandler
 
     /// <summary>A trade was received.</summary>
     void OnTrade(in Trade trade);
+
+    /// <summary>A future or an option expires: its last prices, and those of its underlying, were delivered.</summary>
+    void OnExpiry(InstrumentId contract);
 
     /// <summary>A corporate action takes effect, before the first price of its ex-date.</summary>
     void OnCorporateAction(CorporateAction action);

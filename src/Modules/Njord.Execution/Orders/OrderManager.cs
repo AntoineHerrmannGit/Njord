@@ -109,6 +109,24 @@ public sealed class OrderManager
         return reason;
     }
 
+    /// <summary>Cancels every open order of <paramref name="instrument"/>, e.g. because it expires or is split.</summary>
+    public void CancelAll(InstrumentId instrument)
+    {
+        // The list shrinks as orders are cancelled, and a listener may submit others: it is copied first.
+        if (!_openOrders.TryGetValue(instrument, out var openOrders))
+        {
+            return;
+        }
+
+        foreach (var id in openOrders.ToArray())
+        {
+            if (this[id].IsOpen)
+            {
+                Cancel(id);
+            }
+        }
+    }
+
     private OrderRejectionReason CheckIsOpen(OrderId id)
     {
         if (id.Value < 1 || id.Value > _orders.Count)
