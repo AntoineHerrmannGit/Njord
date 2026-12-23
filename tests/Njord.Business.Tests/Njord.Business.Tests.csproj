@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\Modules\Njord.Backtest\Njord.Backtest.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\src\Modules\Njord.Engine\Njord.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Njord.Execution\Njord.Execution.csproj" />
     <!-- Referenced by its own tests, and also shipped in plugins/ for the Host composed by the tests. -->
     <ProjectReference Include="..\..\src\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" ShipAsPlugin="true" />
     <ProjectReference Include="..\..\src\Plugins\Njord.Connector.OfficialRates\Njord.Connector.OfficialRates.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />

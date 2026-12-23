@@ -1,6 +1,4 @@
-using Njord.Domain.Instruments;
-
-namespace Njord.Engine.Instruments;
+namespace Njord.Domain.Instruments;
 
 /// <summary>
 /// The specs of the tradable instruments of a session, for the hot path. Finding a spec takes two array reads: the
@@ -13,9 +11,16 @@ public sealed class InstrumentSpecTable
     private readonly int[] _slotPlusOneById;
     private readonly InstrumentSpec[] _specs;
 
-    /// <summary>Builds the table; identifiers must be assigned and unique.</summary>
-    internal InstrumentSpecTable(IReadOnlyList<InstrumentSpec> specs)
+    /// <summary>Builds the table.</summary>
+    /// <exception cref="ArgumentException">An identifier is not assigned, or is there twice.</exception>
+    public InstrumentSpecTable(IReadOnlyList<InstrumentSpec> specs)
     {
+        ArgumentNullException.ThrowIfNull(specs);
+        if (specs.Any(spec => !spec.Id.IsAssigned) || specs.DistinctBy(spec => spec.Id).Count() != specs.Count)
+        {
+            throw new ArgumentException("The instruments of a session have assigned and distinct identifiers.", nameof(specs));
+        }
+
         _specs = [.. specs];
         var maxId = _specs.Length == 0 ? 0 : _specs.Max(spec => spec.Id.Value);
         _slotPlusOneById = new int[maxId + 1];

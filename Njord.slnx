@@ -20,6 +20,7 @@
     <Project Path="src/Modules/Njord.Backtest/Njord.Backtest.csproj" />
     <Project Path="src/Modules/Njord.Data/Njord.Data.csproj" />
     <Project Path="src/Modules/Njord.Engine/Njord.Engine.csproj" />
+    <Project Path="src/Modules/Njord.Execution/Njord.Execution.csproj" />
     <Project Path="src/Modules/Njord.Reference/Njord.Reference.csproj" />
     <Project Path="src/Modules/Njord.Security/Njord.Security.csproj" />
   </Folder>
@@ -52,6 +53,7 @@
     <Project Path="tests/Njord.Data.Tests/Njord.Data.Tests.csproj" />
     <Project Path="tests/Njord.Domain.Tests/Njord.Domain.Tests.csproj" />
     <Project Path="tests/Njord.Engine.Tests/Njord.Engine.Tests.csproj" />
+    <Project Path="tests/Njord.Execution.Tests/Njord.Execution.Tests.csproj" />
     <Project Path="tests/Njord.Host.Tests/Njord.Host.Tests.csproj" />
     <Project Path="tests/Njord.Platform.Tests/Njord.Platform.Tests.csproj" />
     <Project Path="tests/Njord.Plugins.Tests/Njord.Plugins.Tests.csproj" />
