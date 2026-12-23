@@ -1,7 +1,10 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Njord.Composition;
 using Njord.Domain.MarketData;
 using Njord.Reference.CorporateActions;
+using Njord.Reference.MarketRules;
 
 namespace Njord.Reference;
 
@@ -23,6 +26,21 @@ public static class ReferenceServiceCollectionExtensions
         services.AddSingleton<InstrumentImport>();
         services.AddKeyedServiceFactory<DataSource, ICorporateActionProvider>();
         services.AddSingleton<CorporateActionUpdate>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the <see cref="InstrumentDefinitionReader"/>, which completes the instruments of the reference with the
+    /// market rules and calendars of <paramref name="section"/> (<c>Njord:Reference</c>).
+    /// </summary>
+    public static IServiceCollection AddMarketRules(this IServiceCollection services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(section);
+        services.Configure<MarketRuleOptions>(section);
+        services.AddSingleton(provider => new InstrumentDefinitionReader(
+            provider.GetRequiredService<InstrumentReference>(),
+            new MarketRuleBook(provider.GetRequiredService<IOptions<MarketRuleOptions>>())));
         return services;
     }
 }

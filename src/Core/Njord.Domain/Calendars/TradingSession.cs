@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Njord.Domain.Calendars;
 
 /// <summary>
@@ -7,6 +9,8 @@ namespace Njord.Domain.Calendars;
 /// </summary>
 public readonly record struct TradingSession
 {
+    private const string PreviousDayMark = "(-1)";
+
     /// <summary>Creates a session.</summary>
     /// <param name="open">Local opening time, included.</param>
     /// <param name="close">Local closing time, excluded.</param>
@@ -49,7 +53,38 @@ public readonly record struct TradingSession
     public TimeSpan CloseFromMidnight
         => Close.ToTimeSpan();
 
+    /// <summary>
+    /// Reads a session as <see cref="ToString"/> writes it: <c>09:30-16:00</c>, or <c>17:00(-1)-16:00</c> when it opens
+    /// the day before.
+    /// </summary>
+    public static bool TryParse(string? text, out TradingSession session)
+    {
+        session = default;
+        if (text is null)
+        {
+            return false;
+        }
+
+        var opensPreviousDay = text.Contains(PreviousDayMark, StringComparison.Ordinal);
+        var times = text.Replace(PreviousDayMark, string.Empty, StringComparison.Ordinal).Split('-');
+        if (times.Length != 2 || !TryParseTime(times[0], out var open) || !TryParseTime(times[1], out var close))
+        {
+            return false;
+        }
+
+        if (opensPreviousDay ? close > open : close <= open)
+        {
+            return false;
+        }
+
+        session = new TradingSession(open, close, opensPreviousDay);
+        return session.ToString() == text;
+    }
+
     /// <summary>The session, e.g. <c>09:30-16:00</c> or <c>17:00(-1)-16:00</c>.</summary>
     public override string ToString()
         => OpensPreviousDay ? $"{Open:HH\\:mm}(-1)-{Close:HH\\:mm}" : $"{Open:HH\\:mm}-{Close:HH\\:mm}";
+
+    private static bool TryParseTime(string text, out TimeOnly time)
+        => TimeOnly.TryParseExact(text, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out time);
 }
