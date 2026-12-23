@@ -481,6 +481,12 @@
           "ParquetSharp": "[26.0.0, )"
         }
       },
+      "njord.strategies": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
       "Microsoft.Extensions.Configuration": {
         "type": "CentralTransitive",
         "requested": "[10.0.13, )",

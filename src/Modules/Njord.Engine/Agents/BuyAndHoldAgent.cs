@@ -6,7 +6,6 @@ using Njord.Domain.MarketData;
 using Njord.Domain.Numerics;
 using Njord.Domain.Trading;
 using Njord.Engine.Trading;
-using Njord.Portfolio.Derivatives;
 
 namespace Njord.Engine.Agents;
 

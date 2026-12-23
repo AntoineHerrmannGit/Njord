@@ -1,4 +1,4 @@
-namespace Njord.Portfolio.Derivatives;
+namespace Njord.Domain.Trading;
 
 /// <summary>What ended a position on a derivative, other than an order.</summary>
 public enum DerivativeEventKind

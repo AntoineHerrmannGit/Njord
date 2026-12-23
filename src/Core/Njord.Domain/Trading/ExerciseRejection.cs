@@ -1,4 +1,4 @@
-namespace Njord.Portfolio.Derivatives;
+namespace Njord.Domain.Trading;
 
 /// <summary>Why an option cannot be exercised now.</summary>
 public enum ExerciseRejection

@@ -2,7 +2,6 @@ using Njord.Domain.Calendars;
 using Njord.Domain.CorporateActions;
 using Njord.Domain.MarketData;
 using Njord.Domain.Trading;
-using Njord.Portfolio.Derivatives;
 
 namespace Njord.Engine.Trading;
 

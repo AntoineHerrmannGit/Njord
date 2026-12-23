@@ -1,4 +1,5 @@
 using Njord.Domain.Numerics;
+using Njord.Domain.Trading;
 using Njord.Portfolio.Derivatives;
 
 namespace Njord.Portfolio.Tests.Derivatives;

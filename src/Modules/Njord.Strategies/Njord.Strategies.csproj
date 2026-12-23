@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: what a strategy is written with (architecture §10). It compiles nothing and knows no engine. -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Strategies</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
