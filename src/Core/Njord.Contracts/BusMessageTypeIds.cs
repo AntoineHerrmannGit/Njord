@@ -26,6 +26,21 @@ public static class BusMessageTypeIds
     /// <summary><see cref="History.HistoryLoadStarted"/>.</summary>
     public const ushort HistoryLoadStarted = 113;
 
+    /// <summary><see cref="Backtests.RunBacktest"/>.</summary>
+    public const ushort RunBacktest = 200;
+
+    /// <summary><see cref="Backtests.StopBacktest"/>.</summary>
+    public const ushort StopBacktest = 201;
+
+    /// <summary><see cref="Backtests.BacktestStarted"/>.</summary>
+    public const ushort BacktestStarted = 202;
+
+    /// <summary><see cref="Backtests.BacktestProgressed"/>.</summary>
+    public const ushort BacktestProgressed = 203;
+
+    /// <summary><see cref="Backtests.BacktestFinished"/>.</summary>
+    public const ushort BacktestFinished = 204;
+
     /// <summary><see cref="Reference.ResolveInstrument"/>.</summary>
     public const ushort ResolveInstrument = 500;
 

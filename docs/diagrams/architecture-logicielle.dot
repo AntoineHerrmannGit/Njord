@@ -155,9 +155,9 @@ digraph NjordArchitecture {
   edge [color="#90A4AE", penwidth=1];
   app    -> uicore;
   host   -> bus;      host -> storage;   host -> platform;
-  host   -> data;     host -> reference; host -> pricing; host -> monitoring; host -> security;
+  host   -> data;     host -> reference; host -> pricing; host -> monitoring; host -> security; host -> backtest;
   live   -> engine;   live -> scripting; live -> storage; live -> bus; live -> monitoring;
-  worker -> optimization; worker -> scripting; worker -> storage; worker -> bus;
+  worker -> optimization; worker -> scripting; worker -> storage; worker -> backtest; worker -> reference; worker -> platform;
 
   // Chargement dynamique : pas de référence de compilation
   edge [style=dashed, color="#90A4AE", arrowhead=empty];

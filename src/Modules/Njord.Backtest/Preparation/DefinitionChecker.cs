@@ -51,6 +51,11 @@ internal sealed class DefinitionChecker
 
         foreach (var instrument in _definition.Instruments)
         {
+            if (InstrumentLife.Within(instrument, _definition.Days) is null)
+            {
+                _problems.Add($"{instrument.Name} did not exist from {_definition.Days.First:yyyy-MM-dd} to {_definition.Days.Last:yyyy-MM-dd}.");
+            }
+
             if (IsTraded(instrument.Id) && !_definition.Commissions.ContainsKey(instrument.Id))
             {
                 _problems.Add($"{instrument.Name} has no commission schedule: say so if it is free.");

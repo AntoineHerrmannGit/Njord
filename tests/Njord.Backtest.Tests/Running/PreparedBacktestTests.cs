@@ -119,6 +119,47 @@ public sealed class PreparedBacktestTests
     }
 
     [Fact]
+    public async Task Contract_that_ends_during_the_backtest_needs_no_history_afterwards()
+    {
+        // The option on the share ends on Wednesday, in the money by 5: 100 shares are delivered at 95 for each contract.
+        var wednesday = Monday.AddDays(2);
+        var call = Define(Future, new OptionTerms(Share, OptionRight.Call, Price.FromDecimal(95m), ExerciseStyle.American, wednesday, SettlementMethod.Physical), multiplier: 100m);
+        await _fixture.StoreDailyAsync(Share, 100m, 100m, 100m, 100m, 100m, 100m);
+        await _fixture.StoreAsync(Series(call.Id, Daily), new DayRange(Monday, wednesday), Period.Days.Take(3).Select(day => FlatBar(call.Id, BarPeriod.OneDay, DayRange.StartOf(day), 5m)).ToArray());
+        var isBought = false;
+        var agent = new ScriptedAgent
+        {
+            AtBar = (session, bar) =>
+            {
+                if (bar.Instrument == call.Id && !isBought)
+                {
+                    session.Submit(OrderRequest.Market(call.Id, OrderSide.Buy, Quantity.FromDecimal(1m), TimeInForce.GoodTillCancelled));
+                    isBought = true;
+                }
+            },
+        };
+
+        var result = await _fixture.RunAsync(Definition(ShareInstrument(), call), agent);
+
+        Assert.Equal((Share, Quantity.FromDecimal(100m)), (Assert.Single(result.FinalPositions).Instrument, result.FinalPositions[0].Quantity));
+        Assert.Equal(100_000m, result.Statistics.FinalEquity);
+        Assert.Equal(0, result.Statistics.IncompleteDays);
+    }
+
+    [Fact]
+    public async Task Progress_is_told_day_by_day()
+    {
+        await _fixture.StoreDailyAsync(Share, 100m);
+        var days = new RecordingProgress();
+        var prepared = (await _fixture.PrepareAsync(Definition(ShareInstrument()))).Backtest!;
+
+        await prepared.RunAsync(new ScriptedAgent(), days, TestContext.Current.CancellationToken);
+
+        Assert.Equal([14, 15, 16, 17, 18, 21], days.Reached.Select(progress => progress.Day.Day));
+        Assert.Equal([0d, 0.125, 0.25, 0.375, 0.5, 0.875], days.Reached.Select(progress => progress.Fraction));
+    }
+
+    [Fact]
     public async Task Same_backtest_gives_the_same_result_and_a_prepared_one_runs_once()
     {
         await _fixture.StoreDailyAsync(Share, 100m, 110m, 90m, 95m);

@@ -39,6 +39,9 @@ public static class HostComposition
     /// <summary>Section of the instrument reference: market rules and trading calendars.</summary>
     public const string ReferenceSection = "Njord:Reference";
 
+    /// <summary>Section of the backtest processes.</summary>
+    public const string BacktestSection = "Njord:Backtest";
+
     /// <summary>The rules of the markets shipped with Njord, which every other source of configuration can override.</summary>
     private const string MarketRulesFile = "market-rules.json";
 
@@ -86,6 +89,9 @@ public static class HostComposition
         builder.Services.AddSingleton<CorporateActionUpdateRunner>();
         builder.Services.AddHostedService<CorporateActionService>();
         builder.Services.AddHostedService<RateCurveUpdateService>();
+        builder.Services.Configure<BacktestWorkerOptions>(builder.Configuration.GetSection(BacktestSection));
+        builder.Services.AddSingleton(CreateLauncher);
+        builder.Services.AddHostedService<BacktestService>();
         return builder;
     }
 
@@ -120,6 +126,10 @@ public static class HostComposition
         return host.Services.GetRequiredService<RateCurveUpdate>();
     }
 
+    /// <summary>What runs the backtests of <paramref name="host"/>, each in a process.</summary>
+    internal static BacktestWorkerLauncher BacktestsOf(IHost host)
+        => host.Services.GetRequiredService<BacktestWorkerLauncher>();
+
     /// <summary>The plugins <paramref name="host"/> left out, and why, for a command that has no log.</summary>
     public static IReadOnlyList<PluginLoadFailure> PluginFailuresOf(IHost host)
     {
@@ -130,4 +140,20 @@ public static class HostComposition
     /// <summary>A store of Parquet files in <paramref name="folder"/>, out of any Host, such as the target of a migration.</summary>
     public static IMarketDataStore CreateStore(string folder)
         => new ParquetMarketDataStore(new LocalDiskBackend(folder));
+
+    /// <summary>
+    /// The launcher of the Workers, which receive the data folder and the market rules of the Host, so that both always
+    /// use the same; no secret is given to them.
+    /// </summary>
+    private static BacktestWorkerLauncher CreateLauncher(IServiceProvider provider)
+    {
+        var configuration = provider.GetRequiredService<IConfiguration>()
+            .GetSection(ReferenceSection)
+            .AsEnumerable()
+            .Where(setting => setting.Value is not null)
+            .ToDictionary(setting => setting.Key, setting => setting.Value);
+        var folder = provider.GetRequiredService<IOptions<MarketDataStoreOptions>>().Value.FolderOrDefault();
+        configuration[$"{DataSection}:Folder"] = Path.GetFullPath(folder);
+        return new BacktestWorkerLauncher(provider.GetRequiredService<IOptions<BacktestWorkerOptions>>().Value.WorkerPathOrDefault(), configuration);
+    }
 }

@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\Infrastructure\Njord.Platform\Njord.Platform.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Njord.Plugins\Njord.Plugins.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Njord.Storage\Njord.Storage.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Backtest\Njord.Backtest.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Reference\Njord.Reference.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
@@ -27,6 +28,11 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Plugins\Njord.Connector.Massive\Njord.Connector.Massive.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />
     <ProjectReference Include="..\..\Plugins\Njord.Connector.OfficialRates\Njord.Connector.OfficialRates.csproj" ReferenceOutputAssembly="false" ShipAsPlugin="true" />
+  </ItemGroup>
+
+  <!-- The Worker, shipped in worker/: the Host starts it, without referencing it. -->
+  <ItemGroup>
+    <ProjectReference Include="..\Njord.Worker\Njord.Worker.csproj" ReferenceOutputAssembly="false" ShipAsWorker="true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,5 +49,6 @@
   </ItemGroup>
 
   <Import Project="..\..\..\build\ShipPlugins.targets" />
+  <Import Project="..\..\..\build\ShipWorker.targets" />
 
 </Project>

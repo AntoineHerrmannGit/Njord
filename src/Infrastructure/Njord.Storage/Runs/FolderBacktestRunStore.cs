@@ -33,12 +33,16 @@ internal sealed class FolderBacktestRunStore : IBacktestRunStore
     }
 
     /// <inheritdoc />
+    public bool Contains(string id)
+        => _backend.ListFiles($"{Folder}/{id}").Count > 0;
+
+    /// <inheritdoc />
     public Task SaveAsync(BacktestManifest manifest, BacktestResult result, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(result);
         var run = $"{Folder}/{manifest.Id}";
-        if (_backend.ListFiles(run).Count > 0)
+        if (Contains(manifest.Id))
         {
             throw new IOException($"The backtest {manifest.Id} is already kept in {run}.");
         }

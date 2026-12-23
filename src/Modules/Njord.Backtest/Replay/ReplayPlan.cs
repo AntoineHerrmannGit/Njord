@@ -65,6 +65,12 @@ public sealed record ReplayPlan
     /// <summary>The expiries of the futures and options, in any order; those outside the period are left out.</summary>
     public IReadOnlyList<ScheduledExpiry> Expiries { get; init; } = [];
 
+    /// <summary>
+    /// The days of the series that do not cover the whole period, such as those of an option that expires before its end;
+    /// no other day of theirs is needed. A series left out covers the whole period.
+    /// </summary>
+    public IReadOnlyDictionary<SeriesKey, DayRange> DaysOfPartialSeries { get; init; } = new Dictionary<SeriesKey, DayRange>();
+
     /// <summary>Start of the period, included.</summary>
     public Timestamp From { get; }
 
@@ -73,4 +79,17 @@ public sealed record ReplayPlan
 
     /// <summary>Date of knowledge of the history.</summary>
     public Timestamp AsOf { get; }
+
+    /// <summary>The part of the period that <paramref name="series"/> covers: its start, and its end, excluded.</summary>
+    public (Timestamp From, Timestamp Until) PeriodOf(SeriesKey series)
+    {
+        if (!DaysOfPartialSeries.TryGetValue(series, out var days))
+        {
+            return (From, Until);
+        }
+
+        var start = DayRange.StartOf(days.First);
+        var end = DayRange.StartOf(days.Last.AddDays(1));
+        return (start > From ? start : From, end < Until ? end : Until);
+    }
 }

@@ -129,12 +129,20 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "njord.composition": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )"
+        }
+      },
       "njord.domain": {
         "type": "Project"
       },
       "njord.engine": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
+          "Njord.Composition": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
           "Njord.Execution": "[1.0.0, )",
           "Njord.Portfolio": "[1.0.0, )"
@@ -152,6 +160,12 @@
           "Njord.Domain": "[1.0.0, )",
           "Njord.Execution": "[1.0.0, )"
         }
+      },
+      "Microsoft.Extensions.DependencyInjection.Abstractions": {
+        "type": "CentralTransitive",
+        "requested": "[10.0.13, )",
+        "resolved": "10.0.13",
+        "contentHash": "G2GrGWNAPZBsii2F6AU8n+JT2tC1/I0Ml/e9ZyNCgPjf3hZqronP7o0X91aAynCmVeae8KkSIUNXXeXCNRmdVQ=="
       }
     }
   }

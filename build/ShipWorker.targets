@@ -1,0 +1,26 @@
+<Project>
+
+  <!-- Ships the Worker beside the Host (docs/02-architecture.md §2): the ProjectReference marked ShipAsWorker="true"
+       (with ReferenceOutputAssembly="false": built first, never referenced) is copied after the build, with all its
+       files, to worker/ in the output folder of the process. -->
+  <Target Name="ShipWorker" AfterTargets="Build">
+    <ItemGroup>
+      <_ShippedWorkerProject Include="@(ProjectReference)" Condition="'%(ProjectReference.ShipAsWorker)' == 'true'" />
+    </ItemGroup>
+
+    <MSBuild Projects="@(_ShippedWorkerProject)" Targets="GetTargetPath" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_ShippedWorkerAssembly" />
+    </MSBuild>
+
+    <ItemGroup>
+      <_ShippedWorkerFile Include="%(_ShippedWorkerAssembly.RootDir)%(_ShippedWorkerAssembly.Directory)**\*" />
+    </ItemGroup>
+
+    <!-- Hard links: the native libraries of Parquet are large, and the tests ship the Worker too. -->
+    <Copy SourceFiles="@(_ShippedWorkerFile)"
+          DestinationFiles="@(_ShippedWorkerFile->'$(OutDir)worker\%(RecursiveDir)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true"
+          UseHardlinksIfPossible="true" />
+  </Target>
+
+</Project>

@@ -74,7 +74,7 @@ public sealed class ProjectReferenceTests
     }
 
     [Fact]
-    public void Only_a_host_ships_plugins_and_only_plugins()
+    public void Only_a_host_ships_plugins_and_the_worker_and_nothing_else()
     {
         // Given
         var host = Project("Njord.Host", Layer.Host);
@@ -82,6 +82,8 @@ public sealed class ProjectReferenceTests
 
         // When / Then
         Assert.Null(LayerDependencyRules.FindBuildDependencyViolation(host, connector));
+        Assert.Null(LayerDependencyRules.FindBuildDependencyViolation(host, Project("Njord.Worker", Layer.Host)));
+        Assert.NotNull(LayerDependencyRules.FindViolation(host, Project("Njord.Worker", Layer.Host)));
         Assert.NotNull(LayerDependencyRules.FindBuildDependencyViolation(host, Project("Njord.Storage", Layer.Technical)));
         Assert.NotNull(LayerDependencyRules.FindBuildDependencyViolation(Project("Njord.Storage", Layer.Technical), connector));
     }

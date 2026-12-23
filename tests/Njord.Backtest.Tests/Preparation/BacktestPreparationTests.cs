@@ -81,6 +81,18 @@ public sealed class BacktestPreparationTests
         Assert.Equal(Period, Assert.Single(result.Missing).Days);
     }
 
+    [Fact]
+    public async Task Instrument_of_another_time_and_wrong_settings_are_refused_before_the_start()
+    {
+        var expired = Define(Future, new FutureTerms("ES", new ContractMonth(2026, 9), new DateOnly(2026, 9, 18), SettlementMethod.Cash, null));
+        await _fixture.StoreDailyAsync(Share);
+
+        var result = await _fixture.PrepareAsync(Definition(expired));
+
+        Assert.Equal("Instrument #2 did not exist from 2026-12-14 to 2026-12-21.", Assert.Single(result.Problems));
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => _fixture.PrepareAsync(Definition(ShareInstrument()) with { Fills = new FillSettings { SlippageTicks = -1 } }));
+    }
+
     private static OptionTerms OptionOn(InstrumentId underlying, SettlementMethod settlement)
         => new(underlying, OptionRight.Call, Price.FromDecimal(10m), ExerciseStyle.European, Monday.AddDays(3), settlement);
 }
