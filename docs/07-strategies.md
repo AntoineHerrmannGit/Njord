@@ -96,6 +96,7 @@ protected override void OnStarted()
 | `Adx` | Force de la tendance, de 0 à 100 | `Up` (+DI), `Down` (-DI) |
 | `Stochastic` | %K, de 0 à 100 | `Signal` (%D) |
 | `Vwap` | Prix moyen pondéré par les volumes | `Restart()` à l'ouverture |
+| `Twap` | Prix moyen dans le temps, sans tenir compte des volumes ; un moment sans échange compte à la dernière clôture | `Restart()` à l'ouverture, sinon la nuit compte aussi |
 | `OnBalanceVolume` | Volumes des hausses moins ceux des baisses | |
 
 **Conventions.** Une moyenne exponentielle ou de Wilder part de la moyenne simple des premières valeurs. L'ATR compte la première barre, l'ADX commence à la deuxième. Un autre logiciel peut donc différer un peu sur les premières valeurs. Les tests comparent chaque indicateur à un calcul indépendant fait avec pandas.

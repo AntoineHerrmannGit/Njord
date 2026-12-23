@@ -36,6 +36,7 @@ public sealed class IndicatorTests
             { "Stochastic", 16, 86.33540372670805, 24.038461538461533 },
             { "Stochastic.Signal", 16, 91.29315284925372, 44.27655677655678 },
             { "Vwap", 1, 100.12333333333333, 105.74427716849452 },
+            { "Twap", 1, 100.12333333333333, 105.10641666666666 },
             { "OnBalanceVolume", 1, 0d, -11500d },
         };
 
@@ -188,6 +189,31 @@ public sealed class IndicatorTests
     }
 
     [Fact]
+    public void Time_without_trade_counts_at_the_last_close()
+    {
+        // One day at 10, closed at 13, then two days without bar, then one day at 20.
+        var average = new Twap();
+        average.Update(BarSamples.Bar(0, 10m, 13m, 4m, 13m, 100m));
+
+        average.Update(BarSamples.Bar(3, 20m, 20m, 20m, 20m, 1m));
+
+        Assert.Equal((10d + 13d + 13d + 20d) / 4d, average.Value, Tolerance);
+    }
+
+    [Fact]
+    public void Time_average_restarts_without_the_time_the_market_was_closed()
+    {
+        var average = new Twap();
+        average.Update(BarSamples.Bar(0, 10m, 10m, 10m, 10m, 100m));
+
+        average.Restart();
+        Assert.Equal(10d, average.Value);
+        average.Update(BarSamples.Bar(3, 20m, 20m, 20m, 20m, 1m));
+
+        Assert.Equal(20d, average.Value);
+    }
+
+    [Fact]
     public void Wrong_settings_are_refused()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new Sma(0));
@@ -228,6 +254,7 @@ public sealed class IndicatorTests
             "Rsi" => WithValue(new Rsi()),
             "Atr" => WithValue(new Atr()),
             "Vwap" => WithValue(new Vwap()),
+            "Twap" => WithValue(new Twap()),
             "OnBalanceVolume" => WithValue(new OnBalanceVolume()),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Unknown indicator."),
         };
