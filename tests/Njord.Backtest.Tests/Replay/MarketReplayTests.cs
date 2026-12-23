@@ -1,4 +1,8 @@
+using System.Globalization;
+using Njord.Backtest.Replay;
 using Njord.Domain.Calendars;
+using Njord.Domain.CorporateActions;
+using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using static Njord.Backtest.Tests.Replay.ReplayFixture;
 
@@ -73,6 +77,42 @@ public sealed class MarketReplayTests
         var lines = await _fixture.ReplayAsync(Plan(sessions, trades));
 
         Assert.Equal(["14 00:00:00 open 0", "14 21:00:00 close 0", "15 22:00:00 open 0"], lines);
+    }
+
+    [Fact]
+    public async Task Corporate_action_takes_effect_after_the_last_bar_before_and_ahead_of_the_first_price_of_its_ex_date()
+    {
+        var newYork = new TradingCalendar("NY", "America/New_York", WeeklySchedule.Weekdays(DaySchedule.OneSession(new TimeOnly(9, 30), new TimeOnly(16, 0))), []);
+        var split = new Split(new InstrumentId(1), Tuesday, Later, new ShareRatio(4, 1));
+        var later = new Split(new InstrumentId(1), Tuesday.AddDays(4), Later, new ShareRatio(4, 1));
+        var days = await _fixture.StoreAsync(Series(1, _days), Bar(1, BarPeriod.OneDay, At(Monday, "00:00:00"), 400m), Bar(1, BarPeriod.OneDay, At(Tuesday, "00:00:00"), 100m));
+        var plan = Plan(new TradingSessionSet([newYork.SessionsBetween(Tuesday, Tuesday)]), days) with
+        {
+            CorporateActions = [ScheduledCorporateAction.Of(later, newYork), ScheduledCorporateAction.Of(split, newYork)],
+        };
+
+        var lines = await _fixture.ReplayAsync(plan);
+
+        Assert.Equal(["15 00:00:00 bar 1d #1 400", "15 05:00:00 Split 15", "15 14:30:00 open 0", "15 21:00:00 close 0", "16 00:00:00 bar 1d #1 100"], lines);
+
+        // An ex-date on a Saturday waits for Monday; without calendar, the day starts at midnight UTC.
+        Assert.Equal(At(Monday.AddDays(7), "05:00:00"), ScheduledCorporateAction.Of(later, newYork).EffectiveAt);
+        Assert.Equal(At(Tuesday, "00:00:00"), ScheduledCorporateAction.Of(split, null).EffectiveAt);
+    }
+
+    [Theory]
+    [InlineData("America/New_York", "15 05:00")]
+    [InlineData("Europe/Paris", "15 00:00")]
+    [InlineData("Asia/Tokyo", "15 00:00")]
+    [InlineData("Australia/Sydney", "14 22:30")]
+    public void Corporate_action_waits_for_the_daily_bar_before_unless_the_market_opens_first(string timeZone, string expected)
+    {
+        var calendar = new TradingCalendar("X", timeZone, WeeklySchedule.Weekdays(DaySchedule.OneSession(new TimeOnly(9, 30), new TimeOnly(16, 0))), []);
+        var split = new Split(new InstrumentId(1), Tuesday, Later, new ShareRatio(4, 1));
+
+        var effectiveAt = ScheduledCorporateAction.Of(split, calendar).EffectiveAt;
+
+        Assert.Equal(expected, effectiveAt.ToDateTime().ToString("dd HH:mm", CultureInfo.InvariantCulture));
     }
 
     [Fact]

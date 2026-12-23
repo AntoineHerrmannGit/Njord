@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: positions, cash by currency, profit and loss, corporate actions (architecture §6.2). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Portfolio</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\Njord.Execution\Njord.Execution.csproj" />
+  </ItemGroup>
+
+</Project>

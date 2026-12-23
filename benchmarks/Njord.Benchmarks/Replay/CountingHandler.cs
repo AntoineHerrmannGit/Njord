@@ -1,5 +1,6 @@
 using Njord.Backtest.Replay;
 using Njord.Domain.Calendars;
+using Njord.Domain.CorporateActions;
 using Njord.Domain.MarketData;
 
 namespace Njord.Benchmarks.Replay;
@@ -16,6 +17,9 @@ internal sealed class CountingHandler : IReplayHandler
         => Count++;
 
     public void OnTrade(in Trade trade)
+        => Count++;
+
+    public void OnCorporateAction(CorporateAction action)
         => Count++;
 
     public void OnSessionOpened(TradingCalendarId calendar, SessionWindow session)

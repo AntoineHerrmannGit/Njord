@@ -1,5 +1,6 @@
 using Njord.Backtest.Replay;
 using Njord.Domain.Calendars;
+using Njord.Domain.CorporateActions;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
 
@@ -29,6 +30,9 @@ internal sealed class PriceWatcher(IClock clock) : IReplayHandler
 
     public void OnTrade(in Trade trade)
         => Journal.Add($"{Now} trade {trade.Price}");
+
+    public void OnCorporateAction(CorporateAction action)
+        => Journal.Add($"{Now} {action}");
 
     public void OnSessionOpened(TradingCalendarId calendar, SessionWindow session)
     {

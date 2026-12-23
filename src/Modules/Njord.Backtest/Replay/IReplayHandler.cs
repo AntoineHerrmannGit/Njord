@@ -1,4 +1,5 @@
 using Njord.Domain.Calendars;
+using Njord.Domain.CorporateActions;
 using Njord.Domain.MarketData;
 
 namespace Njord.Backtest.Replay;
@@ -17,6 +18,9 @@ public interface IReplayHandler
 
     /// <summary>A trade was received.</summary>
     void OnTrade(in Trade trade);
+
+    /// <summary>A corporate action takes effect, before the first price of its ex-date.</summary>
+    void OnCorporateAction(CorporateAction action);
 
     /// <summary>
     /// A session opens. A session already open when the replay starts is told at the start; its window then opens
