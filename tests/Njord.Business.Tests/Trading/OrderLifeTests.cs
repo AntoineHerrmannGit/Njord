@@ -36,7 +36,7 @@ public sealed class OrderLifeTests
         // Given a strategy that bought 100 Apple at the market, and protects them with a stop at 240
         var purchase = _orders.Submit(OrderRequest.Market(_apple, OrderSide.Buy, Shares(100), TimeInForce.Day));
         _orders.Accept(purchase);
-        _orders.Fill(purchase, Shares(100), Dollars(250m));
+        _orders.Fill(purchase, Shares(100), Dollars(250m), 0m);
         var protection = _orders.Submit(OrderRequest.Stop(_apple, OrderSide.Sell, Shares(100), Dollars(240m), TimeInForce.GoodTillCancelled));
         _orders.Accept(protection);
 
@@ -44,7 +44,7 @@ public sealed class OrderLifeTests
         _orders.Amend(protection, new OrderAmendment(StopPrice: Dollars(248m)));
         _clock.TryAdvanceTo(Utc(18, 15, 0));
         _orders.Trigger(protection);
-        _orders.Fill(protection, Shares(100), Dollars(247.90m));
+        _orders.Fill(protection, Shares(100), Dollars(247.90m), 0m);
 
         // Then the journal alone gives back both orders, as they ended
         Assert.Equal([_orders[purchase], _orders[protection]], Rebuild(_journal.Events));

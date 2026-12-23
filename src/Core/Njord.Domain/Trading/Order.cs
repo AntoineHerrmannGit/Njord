@@ -14,6 +14,7 @@ public readonly record struct Order
         Id = submission.Order;
         Request = submission.Request;
         SubmittedAt = submission.Time;
+        TermsSince = submission.Time;
         UpdatedAt = submission.Time;
         ExpiresAt = submission.ExpiresAt;
         Status = OrderStatus.Submitted;
@@ -27,6 +28,9 @@ public readonly record struct Order
 
     /// <summary>When it was sent.</summary>
     public Timestamp SubmittedAt { get; }
+
+    /// <summary>When its current terms were sent: its submission, or its last amendment.</summary>
+    public Timestamp TermsSince { get; private init; }
 
     /// <summary>When its last event happened.</summary>
     public Timestamp UpdatedAt { get; private init; }
@@ -48,6 +52,9 @@ public readonly record struct Order
 
     /// <summary>Sum of price × quantity over the fills.</summary>
     public Notional FilledNotional { get; private init; }
+
+    /// <summary>Fees and taxes of the fills, in the currency of the instrument.</summary>
+    public decimal Fees { get; private init; }
 
     /// <summary>Quantity not filled yet, whether the order is still open or not.</summary>
     public Quantity RemainingQuantity
@@ -93,7 +100,7 @@ public readonly record struct Order
             OrderEventKind.Rejected => updated with { Status = OrderStatus.Rejected, RejectionReason = next.Reason },
             OrderEventKind.Triggered => updated with { IsTriggered = true },
             OrderEventKind.Filled => updated.FilledBy(in next),
-            OrderEventKind.Amended => updated with { Request = next.Request },
+            OrderEventKind.Amended => updated with { Request = next.Request, TermsSince = next.Time },
             OrderEventKind.Cancelled => updated with { Status = OrderStatus.Cancelled },
             OrderEventKind.Expired => updated with { Status = OrderStatus.Expired },
             _ => throw new InvalidOperationException($"{next.Kind} is not an event that changes an order."),
@@ -120,6 +127,7 @@ public readonly record struct Order
         {
             FilledQuantity = filled,
             FilledNotional = FilledNotional + Notional.Of(fill.Price, fill.Quantity),
+            Fees = Fees + fill.Fees,
             Status = filled == Request.Quantity ? OrderStatus.Filled : Status,
         };
     }

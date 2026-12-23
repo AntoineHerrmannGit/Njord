@@ -21,8 +21,8 @@ public sealed class OrderManagerTests
         _orders.Accept(id);
         _clock.TryAdvanceTo(At(21, 16));
         _orders.Trigger(id);
-        _orders.Fill(id, Units(10), Dollars(10.5m));
-        _orders.Fill(id, Units(10), Dollars(10.5m));
+        _orders.Fill(id, Units(10), Dollars(10.5m), 0m);
+        _orders.Fill(id, Units(10), Dollars(10.5m), 0m);
 
         Assert.Equal([OrderEventKind.Submitted, OrderEventKind.Accepted, OrderEventKind.Triggered, OrderEventKind.Filled, OrderEventKind.Filled], _recorder.Kinds);
         Assert.Equal((OrderStatus.Filled, At(21, 15), At(21, 16)), (_orders[id].Status, _orders[id].SubmittedAt, _orders[id].UpdatedAt));
@@ -50,7 +50,7 @@ public sealed class OrderManagerTests
         _orders.Accept(id);
         Assert.Equal(OrderRejectionReason.None, _orders.Amend(id, new OrderAmendment(StopPrice: Dollars(9m))));
         _orders.Trigger(id);
-        _orders.Fill(id, Units(10), Dollars(10m));
+        _orders.Fill(id, Units(10), Dollars(10m), 0m);
 
         Assert.Equal(OrderRejectionReason.StopAlreadyTriggered, _orders.Amend(id, new OrderAmendment(StopPrice: Dollars(8m))));
         Assert.Equal(OrderRejectionReason.QuantityAlreadyFilled, _orders.Amend(id, new OrderAmendment(Units(10))));

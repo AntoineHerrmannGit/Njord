@@ -131,9 +131,12 @@ public sealed class OrderManager
     public void Trigger(OrderId id)
         => Apply(OrderEvent.Triggered(id, _clock.Now));
 
-    /// <summary>The order was filled for <paramref name="quantity"/> at <paramref name="price"/>.</summary>
-    public void Fill(OrderId id, Quantity quantity, Price price)
-        => Apply(OrderEvent.Filled(id, _clock.Now, quantity, price));
+    /// <summary>
+    /// The order was filled for <paramref name="quantity"/> at <paramref name="price"/>, which cost
+    /// <paramref name="fees"/> in the currency of the instrument.
+    /// </summary>
+    public void Fill(OrderId id, Quantity quantity, Price price, decimal fees)
+        => Apply(OrderEvent.Filled(id, _clock.Now, quantity, price, fees));
 
     /// <summary>
     /// Expires the open orders of <paramref name="instrument"/> whose validity ended at or before <paramref name="time"/>:
