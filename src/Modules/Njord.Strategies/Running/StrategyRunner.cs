@@ -75,12 +75,13 @@ public sealed class StrategyRunner
 
     #region Market data
 
-    /// <summary>Tells a bar.</summary>
+    /// <summary>Tells a bar; the indicators followed receive it first.</summary>
     public void Tell(in Bar bar)
     {
         var outer = BeginTurn();
         try
         {
+            _strategy.UpdateIndicators(in bar);
             _strategy.OnBar(in bar);
         }
         finally
@@ -117,12 +118,13 @@ public sealed class StrategyRunner
         }
     }
 
-    /// <summary>Tells a corporate action.</summary>
+    /// <summary>Tells a corporate action; the indicators followed are restated first.</summary>
     public void Tell(CorporateAction action)
     {
         var outer = BeginTurn();
         try
         {
+            _strategy.RescaleIndicators(action);
             _strategy.OnCorporateAction(action);
         }
         finally
