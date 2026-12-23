@@ -36,7 +36,7 @@ public sealed class ReplayPreparation
             return new ReplayPreparationResult(missing);
         }
 
-        var sources = new List<ReplaySource>();
+        var sources = new List<ReplaySource> { new CorporateActionReplaySource(plan.CorporateActions, plan.From, plan.Until) };
         for (var calendar = 0; calendar < plan.Sessions.Count; calendar++)
         {
             var id = new TradingCalendarId(calendar);

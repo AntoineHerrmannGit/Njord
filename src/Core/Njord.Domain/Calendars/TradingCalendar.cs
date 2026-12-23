@@ -123,6 +123,10 @@ public sealed record TradingCalendar
         return windows;
     }
 
+    /// <summary>The instant <paramref name="date"/> starts on the clocks of the market, trading day or not.</summary>
+    public Timestamp MidnightOf(DateOnly date)
+        => ToUtc(date, TimeOnly.MinValue);
+
     /// <summary>The closing instant of the last session of <paramref name="tradingDay"/>; null on a closed day.</summary>
     public Timestamp? CloseOn(DateOnly tradingDay)
     {

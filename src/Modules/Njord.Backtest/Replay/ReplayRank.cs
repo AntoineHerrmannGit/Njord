@@ -2,8 +2,8 @@ namespace Njord.Backtest.Replay;
 
 /// <summary>
 /// Order of events known at the same instant. Bars come first, because they describe what happened before it: a bar
-/// ending at the close belongs to the session that closes. A session closes before the next one opens, and is open
-/// for what is quoted and traded at its very first instant.
+/// ending at the close belongs to the session that closes. A session closes before the next one opens; a corporate
+/// action takes effect in between. A session is open for what is quoted and traded at its very first instant.
 /// </summary>
 internal enum ReplayRank
 {
@@ -13,12 +13,15 @@ internal enum ReplayRank
     /// <summary>A session that closes.</summary>
     SessionClose = 2,
 
+    /// <summary>A corporate action that takes effect.</summary>
+    CorporateAction = 3,
+
     /// <summary>A session that opens.</summary>
-    SessionOpen = 3,
+    SessionOpen = 4,
 
     /// <summary>A quote, before the trades it may explain.</summary>
-    Quote = 4,
+    Quote = 5,
 
     /// <summary>A trade.</summary>
-    Trade = 5,
+    Trade = 6,
 }

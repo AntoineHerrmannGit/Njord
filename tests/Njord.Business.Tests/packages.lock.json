@@ -442,6 +442,13 @@
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )"
         }
       },
+      "njord.portfolio": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )"
+        }
+      },
       "njord.reference": {
         "type": "Project",
         "dependencies": {
