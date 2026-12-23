@@ -42,7 +42,7 @@ public abstract partial class Strategy
 
     #region Market data
 
-    /// <summary>A bar is over. The orders were already compared with it.</summary>
+    /// <summary>A bar is over. The orders were already compared with it, and the indicators followed include it.</summary>
     protected internal virtual void OnBar(in Bar bar)
     {
     }
@@ -69,7 +69,8 @@ public abstract partial class Strategy
 
     /// <summary>
     /// A share is split, detaches a dividend… The portfolio already reflects it. Prices are never adjusted: those that
-    /// come next are lower or higher for this reason alone.
+    /// come next are lower or higher for this reason alone. The indicators followed were restated for a change of capital,
+    /// such as a split, not for a dividend.
     /// </summary>
     protected internal virtual void OnCorporateAction(CorporateAction action)
     {

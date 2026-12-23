@@ -129,12 +129,19 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "njord.analytics": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
       "njord.domain": {
         "type": "Project"
       },
       "njord.strategies": {
         "type": "Project",
         "dependencies": {
+          "Njord.Analytics": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )"
         }
       }

@@ -1,4 +1,5 @@
 using Njord.Domain.Chains;
+using Njord.Domain.CorporateActions;
 using Njord.Domain.Currencies;
 using Njord.Domain.Instruments;
 using Njord.Domain.Instruments.Terms;
@@ -83,6 +84,14 @@ internal sealed class PaperSession : IStrategyContext, IStrategyPortfolio, IStra
 
             _runner.Tell(new Bar(_apple, BarPeriod.OneDay, _clock.Now, _last, _last, _last, _last, Quantity.FromDecimal(1_000m)));
         }
+    }
+
+    /// <summary>Splits the share: <paramref name="ratio"/> shares for each one held, at a price as many times lower.</summary>
+    public void Split(int ratio)
+    {
+        _held *= ratio;
+        _last = Price.FromDecimal(_last.ToDecimal() / ratio);
+        _runner.Tell(new Split(_apple, new DateOnly(1970, 1, 5), _clock.Now, new ShareRatio(ratio, 1)));
     }
 
     public bool IsMarketOpen(InstrumentId instrument)

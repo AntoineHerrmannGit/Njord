@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: indicators and statistics, shared by the charts and the strategies (architecture §6.2). Pure
+       library: no service, no input or output. -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Analytics</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

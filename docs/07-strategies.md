@@ -4,7 +4,7 @@
 |---|---|
 | **Objet** | Le contrat d'une stratégie C# : événements, ordres, paramètres, règles |
 | **Références** | [01-cadrage-business.md](01-cadrage-business.md) `STRAT-01` à `07`, [02-architecture.md](02-architecture.md) §10 |
-| **État** | Contrat livré (étape 13a). À venir : indicateurs (13b), briques (13c), compilation à chaud (13d), bibliothèque et versions (13e), exécution en backtest (étape 14) |
+| **État** | Contrat (étape 13a) et indicateurs (13b) livrés. À venir : briques (13c), compilation à chaud (13d), bibliothèque et versions (13e), exécution en backtest (étape 14) |
 
 ## 1. Exemple
 
@@ -66,7 +66,45 @@ Types : `int`, `long`, `double`, `decimal`, `bool`, `string`, énumérations, `T
 
 `CheckParameters` signale une incohérence entre paramètres (moyenne rapide plus lente que la lente). Toutes les erreurs sont données ensemble, avant le départ.
 
-## 5. Règles
+## 5. Indicateurs
+
+```csharp
+private Ema _trend = null!;
+
+protected override void OnStarted()
+    => _trend = Follow(new Ema(50), _share.Id);
+```
+
+`Follow` tient l'indicateur à jour : il reçoit chaque barre de l'instrument **avant** `OnBar`. Si la stratégie voit des barres de plusieurs durées, il faut dire laquelle : `Follow(new Ema(50), _share.Id, BarPeriod.OneDay)`.
+
+- `Value` vaut `NaN` tant que `IsReady` est faux : aucune comparaison n'est alors vraie. `Previous` est la valeur d'avant, pour détecter un croisement.
+- **Split** : les prix restent bruts, mais un indicateur suivi est recalé tout seul, sans quoi un split passerait pour une chute. Un dividende en espèces ne le recale pas. Un spin-off ne peut pas l'être (le prix du titre reçu est inconnu à l'ouverture) : l'utilisateur en est averti.
+- Un indicateur lit la clôture. `new Highest(20) { Input = BarInput.High }` lit autre chose : `Open`, `High`, `Low`, `Middle`, `Typical`, `Volume`.
+- **Indicateur d'un indicateur** : l'alimenter à la main dans `OnBar`, `_average.Update(_rsi.Value)` ; il attend que la source soit prête. Un indicateur tenu à la main se recale avec `Rescale`.
+
+| Indicateur | Valeur | Autres résultats |
+|---|---|---|
+| `Sma`, `Ema`, `Wma` | Moyenne simple, exponentielle, pondérée | |
+| `Highest`, `Lowest` | Plus haut, plus bas des dernières valeurs, l'actuelle comprise | |
+| `StandardDeviation` | Écart type, divisé par le nombre de valeurs | |
+| `Skewness` | Asymétrie : négative quand les plus grands écarts sont sous la moyenne ; se lit plutôt sur des rendements | |
+| `ZScore` | Écart à la moyenne, en écarts types | |
+| `RateOfChange` | Variation en fraction (0,05 = 5 %) | |
+| `BollingerBands` | Moyenne simple | `Upper`, `Lower` |
+| `Macd` | Moyenne rapide moins lente | `Signal`, `Histogram` |
+| `Rsi` | De 0 à 100, lissage de Wilder | |
+| `Atr` | Amplitude moyenne, en prix | |
+| `Adx` | Force de la tendance, de 0 à 100 | `Up` (+DI), `Down` (-DI) |
+| `Stochastic` | %K, de 0 à 100 | `Signal` (%D) |
+| `Vwap` | Prix moyen pondéré par les volumes | `Restart()` à l'ouverture |
+| `Twap` | Prix moyen dans le temps, sans tenir compte des volumes ; un moment sans échange compte à la dernière clôture | `Restart()` à l'ouverture, sinon la nuit compte aussi |
+| `OnBalanceVolume` | Volumes des hausses moins ceux des baisses | |
+
+**Coût.** Il ne dépend pas de la longueur : une moyenne sur 200 barres coûte à peu près autant que sur 20. Une nouvelle valeur corrige des sommes au lieu de tout recalculer ; un recalcul complet, à chaque fois que toutes les valeurs ont été remplacées, efface les erreurs d'arrondi.
+
+**Conventions.** Une moyenne exponentielle ou de Wilder part de la moyenne simple des premières valeurs. L'ATR compte la première barre, l'ADX commence à la deuxième. Un autre logiciel peut donc différer un peu sur les premières valeurs. Les tests comparent chaque indicateur à un calcul indépendant fait avec pandas.
+
+## 6. Règles
 
 | Sujet | Règle |
 |---|---|

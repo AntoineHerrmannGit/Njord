@@ -1,3 +1,4 @@
+using Njord.Analytics.Indicators;
 using Njord.Domain.CorporateActions;
 using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
@@ -10,6 +11,8 @@ namespace Njord.Strategies.Tests;
 internal sealed class ScriptedStrategy : Strategy
 {
     public Action<ScriptedStrategy>? AtBar { get; init; }
+
+    public Action<ScriptedStrategy>? AtStart { get; init; }
 
     public List<string> Events { get; } = [];
 
@@ -47,8 +50,17 @@ internal sealed class ScriptedStrategy : Strategy
     public StrategyInstrument Find(InstrumentId id)
         => InstrumentOf(id);
 
+    public Sma FollowAverage(InstrumentId instrument, BarPeriod? period = null)
+        => Follow(new Sma(2), instrument, period);
+
+    public void FollowTwice(InstrumentId instrument)
+        => Follow(FollowAverage(instrument), instrument);
+
     protected override void OnStarted()
-        => Events.Add("started");
+    {
+        Events.Add("started");
+        AtStart?.Invoke(this);
+    }
 
     protected override void OnStopped()
         => Events.Add("stopped");
