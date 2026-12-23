@@ -1,3 +1,4 @@
+using Njord.Domain.Calendars;
 using Njord.Domain.CorporateActions;
 using Njord.Domain.Currencies;
 using Njord.Domain.Instruments;
@@ -22,6 +23,7 @@ public sealed class TradingPortfolio : IOrderListener
     private readonly SortedDictionary<string, Money> _cash = new(StringComparer.Ordinal);
     private readonly List<PendingPayment> _pendingPayments = [];
     private readonly Dictionary<(Currency Base, Currency Quote), ExchangeRate> _rates = [];
+    private readonly Dictionary<InstrumentId, Price> _pricesNotTraded = [];
     private ExchangeRateTable? _rateTable;
 
     /// <summary>Creates a portfolio that holds only cash.</summary>
@@ -63,6 +65,10 @@ public sealed class TradingPortfolio : IOrderListener
     public Position PositionOn(InstrumentId instrument)
         => _positions[SlotOf(instrument)];
 
+    /// <summary>True when <paramref name="instrument"/> is traded in the session, so that a position on it is possible.</summary>
+    public bool CanHold(InstrumentId instrument)
+        => _specs.TryGetSlot(instrument, out _);
+
     /// <summary>The position of every instrument that was traded or received, closed ones included.</summary>
     public IEnumerable<Position> Positions
         => _positions.Where(position => position.IsOpen || position.TotalPnl != 0m || position.Fees != 0m);
@@ -82,11 +88,37 @@ public sealed class TradingPortfolio : IOrderListener
         var slot = SlotOf(order.Request.Instrument);
         ref readonly var spec = ref _specs[slot];
         var traded = order.Request.Side == OrderSide.Buy ? orderEvent.Quantity : -orderEvent.Quantity;
-        var fees = _currencies.ToSettlement(new Money(orderEvent.Fees, spec.Currency));
-        Trade(slot, traded, orderEvent.Price.ToDecimal());
-        Credit(-fees);
-        _positions[slot] = _positions[slot].WithFees(fees.Amount);
+        TradeWithoutOrder(spec.Id, traded, orderEvent.Price.ToDecimal(), orderEvent.Fees);
         Mark(spec.Id, orderEvent.Price);
+    }
+
+    /// <summary>
+    /// Changes a position for another reason than an order, such as an expiry or a delivery. The last price stays.
+    /// </summary>
+    internal void TradeWithoutOrder(InstrumentId instrument, Quantity traded, decimal price, decimal fees)
+    {
+        var slot = SlotOf(instrument);
+        Trade(slot, traded, price);
+        var settledFees = _currencies.ToSettlement(new Money(fees, _specs[slot].Currency));
+        Credit(-settledFees);
+        _positions[slot] = _positions[slot].WithFees(settledFees.Amount);
+    }
+
+    /// <summary>
+    /// Pays the gains and losses of the day on the futures of <paramref name="calendar"/>, at their last price: to be
+    /// called when its session closes. The value of the portfolio does not change.
+    /// </summary>
+    public void SettleFutures(TradingCalendarId calendar)
+    {
+        for (var slot = 0; slot < _positions.Length; slot++)
+        {
+            var position = _positions[slot];
+            if (_specs[slot].Calendar == calendar && position.Kind == PositionKind.SettledByDifference && position.IsOpen)
+            {
+                Credit(new Money(position.UnrealizedPnl - position.SettledPnl, position.Currency));
+                _positions[slot] = position.WithProfitSettled();
+            }
+        }
     }
 
     private void Trade(int slot, Quantity traded, decimal price)
@@ -97,7 +129,9 @@ public sealed class TradingPortfolio : IOrderListener
         _positions[slot] = after;
         if (after.Kind == PositionKind.SettledByDifference)
         {
-            Credit(new Money(after.RealizedPnl - before.RealizedPnl, after.Currency));
+            // The part of the gain already paid at the end of the previous days is not paid twice.
+            var alreadyPaid = before.SettledPnl - after.SettledPnl;
+            Credit(new Money(after.RealizedPnl - before.RealizedPnl - alreadyPaid, after.Currency));
             return;
         }
 
@@ -114,7 +148,8 @@ public sealed class TradingPortfolio : IOrderListener
 
     /// <summary>
     /// The last price of <paramref name="instrument"/> is <paramref name="price"/>; that of a currency pair is also an
-    /// exchange rate. An undefined price changes nothing.
+    /// exchange rate. The instrument may be one that is not traded, such as the index of an option. An undefined price
+    /// changes nothing.
     /// </summary>
     public void Mark(InstrumentId instrument, Price price)
     {
@@ -123,13 +158,29 @@ public sealed class TradingPortfolio : IOrderListener
             return;
         }
 
-        var slot = SlotOf(instrument);
+        if (!_specs.TryGetSlot(instrument, out var slot))
+        {
+            _pricesNotTraded[instrument] = price;
+            return;
+        }
+
         _positions[slot] = _positions[slot].WithLastPrice(price);
         ref readonly var spec = ref _specs[slot];
         if (spec.AssetClass == AssetClass.Fx && price > Price.Zero)
         {
             SetRate(new ExchangeRate(spec.BaseCurrency, spec.QuoteCurrency, price.ToDecimal()));
         }
+    }
+
+    /// <summary>The last price of <paramref name="instrument"/>, traded or not; undefined before the first one.</summary>
+    public Price LastPriceOf(InstrumentId instrument)
+    {
+        if (_specs.TryGetSlot(instrument, out var slot))
+        {
+            return _positions[slot].LastPrice;
+        }
+
+        return _pricesNotTraded.GetValueOrDefault(instrument, Price.Undefined);
     }
 
     /// <summary>Sets an exchange rate, e.g. of a pair that is not traded. It replaces the one of the same pair.</summary>

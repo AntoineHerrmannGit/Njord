@@ -1,5 +1,6 @@
 using Njord.Data.History;
 using Njord.Domain.Calendars;
+using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 
 namespace Njord.Backtest.Replay;
@@ -36,7 +37,7 @@ public sealed class ReplayPreparation
             return new ReplayPreparationResult(missing);
         }
 
-        var sources = new List<ReplaySource> { new CorporateActionReplaySource(plan.CorporateActions, plan.From, plan.Until) };
+        var sources = new List<ReplaySource> { CorporateActionsOf(plan), ExpiriesOf(plan) };
         for (var calendar = 0; calendar < plan.Sessions.Count; calendar++)
         {
             var id = new TradingCalendarId(calendar);
@@ -74,6 +75,23 @@ public sealed class ReplayPreparation
             .. DayRange.RunsOf(incomplete).Select(days => new MissingHistory(coverage.Series, days, MissingHistoryReason.Incomplete)),
         ];
     }
+
+    private static ScheduledReplaySource<ScheduledCorporateAction> CorporateActionsOf(ReplayPlan plan)
+        => new(
+            plan.CorporateActions.Where(scheduled => scheduled.EffectiveAt >= plan.From && scheduled.EffectiveAt < plan.Until),
+            ReplayRank.CorporateAction,
+            scheduled => scheduled.EffectiveAt,
+            (scheduled, handler) => handler.OnCorporateAction(scheduled.Action));
+
+    /// <summary>Like a bar, an expiry at the very end of the period belongs to it. Options go before the futures they deliver.</summary>
+    private static ScheduledReplaySource<ScheduledExpiry> ExpiriesOf(ReplayPlan plan)
+        => new(
+            plan.Expiries
+                .Where(scheduled => scheduled.EffectiveAt > plan.From && scheduled.EffectiveAt <= plan.Until)
+                .OrderBy(scheduled => scheduled.AssetClass == AssetClass.Option ? 0 : 1),
+            ReplayRank.Expiry,
+            scheduled => scheduled.EffectiveAt,
+            (scheduled, handler) => handler.OnExpiry(scheduled.Instrument));
 
     private async Task<ReplaySource> OpenAsync(ReplayPlan plan, int position, CancellationToken cancellationToken)
     {

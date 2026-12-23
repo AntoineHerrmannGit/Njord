@@ -1,6 +1,7 @@
 using Njord.Backtest.Replay;
 using Njord.Domain.Calendars;
 using Njord.Domain.CorporateActions;
+using Njord.Domain.Instruments;
 using Njord.Domain.MarketData;
 using Njord.Domain.Time;
 
@@ -21,6 +22,9 @@ internal sealed class RecordingHandler(IClock clock) : IReplayHandler
 
     public void OnTrade(in Trade trade)
         => Record($"trade {trade.Instrument} {trade.Price}");
+
+    public void OnExpiry(InstrumentId contract)
+        => Record($"expiry {contract}");
 
     public void OnCorporateAction(CorporateAction action)
         => Record($"{action.GetType().Name} {action.ExDate:dd}");

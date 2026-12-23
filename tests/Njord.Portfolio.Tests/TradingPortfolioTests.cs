@@ -1,3 +1,4 @@
+using Njord.Domain.Calendars;
 using Njord.Domain.Currencies;
 using Njord.Domain.Instruments;
 using Njord.Domain.Numerics;
@@ -44,6 +45,28 @@ public sealed class TradingPortfolioTests
 
         _fixture.Sell(Future, 1m, 5_990m);
         Assert.Equal((99_500m, 99_000m), (_fixture.CashIn(Usd), _fixture.Total));
+    }
+
+    [Fact]
+    public void Future_pays_its_gains_every_day_and_never_twice()
+    {
+        _fixture.Buy(Future, 2m, 6_000m);
+        _fixture.Mark(Future, 6_010m);
+        _fixture.Portfolio.SettleFutures(TradingCalendarId.Continuous);
+        _fixture.Portfolio.SettleFutures(TradingCalendarId.Continuous);
+        Assert.Equal((101_000m, 101_000m), (_fixture.CashIn(Usd), _fixture.Total));
+
+        // Half is sold lower: the cash gives back what it received above this price.
+        _fixture.Sell(Future, 1m, 6_004m);
+        Assert.Equal((100_700m, 100_400m), (_fixture.CashIn(Usd), _fixture.Total));
+
+        _fixture.Portfolio.SettleFutures(TradingCalendarId.Continuous);
+        Assert.Equal((100_400m, 100_400m), (_fixture.CashIn(Usd), _fixture.Total));
+
+        // The rest is closed, and the other side opened.
+        _fixture.Sell(Future, 2m, 6_002m);
+        Assert.Equal((100_300m, 100_300m), (_fixture.CashIn(Usd), _fixture.Total));
+        Assert.Equal((300m, 0m), (_fixture.Portfolio.PositionOn(Future).RealizedPnl, _fixture.Portfolio.PositionOn(Future).SettledPnl));
     }
 
     [Fact]

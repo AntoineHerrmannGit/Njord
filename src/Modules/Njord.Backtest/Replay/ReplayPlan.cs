@@ -62,6 +62,9 @@ public sealed record ReplayPlan
     /// <summary>The corporate actions of the instruments, in any order; those outside the period are left out.</summary>
     public IReadOnlyList<ScheduledCorporateAction> CorporateActions { get; init; } = [];
 
+    /// <summary>The expiries of the futures and options, in any order; those outside the period are left out.</summary>
+    public IReadOnlyList<ScheduledExpiry> Expiries { get; init; } = [];
+
     /// <summary>Start of the period, included.</summary>
     public Timestamp From { get; }
 
