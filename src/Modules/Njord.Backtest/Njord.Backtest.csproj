@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Business module: preparation of a backtest, replay of the history, results (architecture §5.1, §6.2). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Backtest</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\Njord.Data\Njord.Data.csproj" />
+  </ItemGroup>
+
+</Project>
