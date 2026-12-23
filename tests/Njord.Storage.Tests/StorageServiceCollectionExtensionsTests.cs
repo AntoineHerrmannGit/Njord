@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Njord.Backtest.Results;
 using Njord.Data.History;
 using Njord.Reference;
 using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
 using Njord.Storage.Reference;
+using Njord.Storage.Runs;
 
 namespace Njord.Storage.Tests;
 
@@ -41,6 +43,21 @@ public sealed class StorageServiceCollectionExtensionsTests : IDisposable
 
         using var container = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
         Assert.IsType<JsonReferenceDataStore>(container.GetRequiredService<IReferenceDataStore>());
+        Assert.Single(services, service => service.ServiceType == typeof(IStorageBackend));
+        Assert.False(Directory.Exists(dataFolder));
+    }
+
+    [Fact]
+    public void Backtests_are_kept_in_the_same_data_folder()
+    {
+        var dataFolder = Path.Combine(_folder.Path, "data");
+        var services = new ServiceCollection();
+        var section = Section(("Folder", dataFolder));
+
+        services.AddParquetMarketDataStore(section).AddBacktestRunStore(section);
+
+        using var container = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+        Assert.IsType<FolderBacktestRunStore>(container.GetRequiredService<IBacktestRunStore>());
         Assert.Single(services, service => service.ServiceType == typeof(IStorageBackend));
         Assert.False(Directory.Exists(dataFolder));
     }

@@ -7,6 +7,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\Njord.Execution\Njord.Execution.csproj" />
+    <ProjectReference Include="..\Njord.Portfolio\Njord.Portfolio.csproj" />
   </ItemGroup>
 
 </Project>

@@ -2,6 +2,15 @@
   "version": 2,
   "dependencies": {
     "net10.0": {
+      "Microsoft.Extensions.DependencyInjection": {
+        "type": "Direct",
+        "requested": "[10.0.13, )",
+        "resolved": "10.0.13",
+        "contentHash": "4tnWU9vrU/A8NwYe9Z6wvieZ0EBb/uM82LAT+edNhdepOBWREZ7M7mzb941EIDPJaeOFdbVrDd5+7s9e89U6bQ==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.13"
+        }
+      },
       "xunit.v3": {
         "type": "Direct",
         "requested": "[4.0.4, )",
@@ -156,7 +165,8 @@
         "type": "Project",
         "dependencies": {
           "Njord.Data": "[1.0.0, )",
-          "Njord.Domain": "[1.0.0, )"
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Engine": "[1.0.0, )"
         }
       },
       "njord.composition": {
@@ -177,6 +187,27 @@
       },
       "njord.domain": {
         "type": "Project"
+      },
+      "njord.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )",
+          "Njord.Portfolio": "[1.0.0, )"
+        }
+      },
+      "njord.execution": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
+      "njord.portfolio": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )"
+        }
       },
       "njord.reference": {
         "type": "Project",

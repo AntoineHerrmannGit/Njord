@@ -166,7 +166,8 @@
         "type": "Project",
         "dependencies": {
           "Njord.Data": "[1.0.0, )",
-          "Njord.Domain": "[1.0.0, )"
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Engine": "[1.0.0, )"
         }
       },
       "njord.bus": {
@@ -214,6 +215,20 @@
       "njord.domain": {
         "type": "Project"
       },
+      "njord.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )",
+          "Njord.Portfolio": "[1.0.0, )"
+        }
+      },
+      "njord.execution": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
       "njord.platform": {
         "type": "Project",
         "dependencies": {
@@ -227,6 +242,13 @@
         "dependencies": {
           "Microsoft.Extensions.Configuration.Abstractions": "[10.0.13, )",
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )"
+        }
+      },
+      "njord.portfolio": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )"
         }
       },
       "njord.reference": {
@@ -248,6 +270,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
+          "Njord.Backtest": "[1.0.0, )",
           "Njord.Data": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )",
           "Njord.Reference": "[1.0.0, )",

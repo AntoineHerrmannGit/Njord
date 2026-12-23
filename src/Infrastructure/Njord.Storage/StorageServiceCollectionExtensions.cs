@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Njord.Backtest.Results;
 using Njord.Data.History;
 using Njord.Data.Rates;
 using Njord.Reference;
@@ -9,6 +10,7 @@ using Njord.Storage.Backends;
 using Njord.Storage.MarketData;
 using Njord.Storage.Rates;
 using Njord.Storage.Reference;
+using Njord.Storage.Runs;
 
 namespace Njord.Storage;
 
@@ -58,6 +60,21 @@ public static class StorageServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(section);
         AddDataFolder(services, section);
         services.AddSingleton<IRateCurveStore, JsonRateCurveStore>();
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the <see cref="IBacktestRunStore"/> of one folder per backtest under <c>runs/</c> in the data folder
+    /// named in <paramref name="section"/>; nothing is created on disk before the first backtest saved.
+    /// </summary>
+    /// <param name="services">The services of the process.</param>
+    /// <param name="section">The section <c>Njord:Data</c> of the configuration.</param>
+    public static IServiceCollection AddBacktestRunStore(this IServiceCollection services, IConfiguration section)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(section);
+        AddDataFolder(services, section);
+        services.AddSingleton<IBacktestRunStore, FolderBacktestRunStore>();
         return services;
     }
 
