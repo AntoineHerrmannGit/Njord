@@ -13,7 +13,7 @@ namespace Njord.Portfolio;
 /// everything in its base currency. Trades are settled at once. The cash may become negative: nothing checks here that
 /// a purchase can be paid. For one thread, off the hot path of the live trading.
 /// </summary>
-public sealed class TradingPortfolio : IOrderListener
+public sealed class TradingPortfolio : IOrderListener, IPortfolioView
 {
     private static readonly Currency _pivot = new("USD");
 
@@ -194,7 +194,6 @@ public sealed class TradingPortfolio : IOrderListener
     /// <summary>Values the portfolio at the last prices and rates.</summary>
     public PortfolioValuation Value()
     {
-        _rateTable ??= new ExchangeRateTable(_currencies, _pivot, _rates.Values.ToList());
         var missingRates = new List<Currency>();
         var openPositions = _positions.Where(position => position.IsOpen).ToList();
         return new PortfolioValuation(
@@ -203,6 +202,13 @@ public sealed class TradingPortfolio : IOrderListener
             TotalOf(openPositions.Select(position => new Money(position.Value, position.Currency)), missingRates),
             missingRates,
             openPositions.Where(position => !position.LastPrice.IsDefined).Select(position => position.Instrument).ToList());
+    }
+
+    /// <inheritdoc />
+    public bool TryConvertToBase(Money amount, out Money converted)
+    {
+        _rateTable ??= new ExchangeRateTable(_currencies, _pivot, _rates.Values.ToList());
+        return _rateTable.TryConvert(amount, BaseCurrency, out converted);
     }
 
     private Money TotalOf(IEnumerable<Money> amounts, List<Currency> missingRates)
@@ -215,7 +221,7 @@ public sealed class TradingPortfolio : IOrderListener
                 continue;
             }
 
-            if (_rateTable!.TryConvert(amount, BaseCurrency, out var converted))
+            if (TryConvertToBase(amount, out var converted))
             {
                 total += converted;
             }

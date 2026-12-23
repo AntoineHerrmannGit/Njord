@@ -52,6 +52,14 @@
         "resolved": "10.0.13",
         "contentHash": "ZjTwxzhiw2TMEzIbUDkMF0dfDB2I4NQgIfKD0ELu9/5Mk+SRGdKZcD0/lvBrRCAPo6KN2r0BW86MRancoyJkoA=="
       },
+      "njord.backtest": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Data": "[1.0.0, )",
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Engine": "[1.0.0, )"
+        }
+      },
       "njord.composition": {
         "type": "Project",
         "dependencies": {
@@ -70,6 +78,27 @@
       },
       "njord.domain": {
         "type": "Project"
+      },
+      "njord.engine": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )",
+          "Njord.Portfolio": "[1.0.0, )"
+        }
+      },
+      "njord.execution": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
+      "njord.portfolio": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )"
+        }
       },
       "njord.reference": {
         "type": "Project",

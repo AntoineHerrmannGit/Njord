@@ -75,11 +75,18 @@ public readonly record struct Position
     public decimal TotalPnl
         => RealizedPnl + UnrealizedPnl + Income - Fees;
 
+    /// <summary>
+    /// What the quantity held is worth on the market, negative when short, whatever was paid for it: the size of the
+    /// position. Zero without price.
+    /// </summary>
+    public decimal MarketValue
+        => LastPrice.IsDefined ? AmountOf(Quantity, LastPrice.ToDecimal()) : 0m;
+
     /// <summary>What the position adds to the value of the portfolio, beside the cash.</summary>
     public decimal Value
         => Kind switch
         {
-            PositionKind.Owned => LastPrice.IsDefined ? AmountOf(Quantity, LastPrice.ToDecimal()) : 0m,
+            PositionKind.Owned => MarketValue,
             PositionKind.SettledByDifference => UnrealizedPnl - SettledPnl,
             _ => 0m,
         };

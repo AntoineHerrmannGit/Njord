@@ -4,6 +4,19 @@
     "net10.0": {
       "njord.domain": {
         "type": "Project"
+      },
+      "njord.execution": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
+      "njord.portfolio": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )"
+        }
       }
     }
   }

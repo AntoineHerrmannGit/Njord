@@ -135,7 +135,22 @@
       "njord.engine": {
         "type": "Project",
         "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )",
+          "Njord.Portfolio": "[1.0.0, )"
+        }
+      },
+      "njord.execution": {
+        "type": "Project",
+        "dependencies": {
           "Njord.Domain": "[1.0.0, )"
+        }
+      },
+      "njord.portfolio": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Domain": "[1.0.0, )",
+          "Njord.Execution": "[1.0.0, )"
         }
       }
     }
