@@ -16,11 +16,13 @@
     <ProjectReference Include="..\..\Infrastructure\Njord.Bus\Njord.Bus.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Njord.Platform\Njord.Platform.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Njord.Plugins\Njord.Plugins.csproj" />
+    <ProjectReference Include="..\..\Infrastructure\Njord.Scripting\Njord.Scripting.csproj" />
     <ProjectReference Include="..\..\Infrastructure\Njord.Storage\Njord.Storage.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Backtest\Njord.Backtest.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Reference\Njord.Reference.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Security\Njord.Security.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Strategies\Njord.Strategies.csproj" />
     <ProjectReference Include="..\..\Core\Njord.Plugins.Abstractions\Njord.Plugins.Abstractions.csproj" />
   </ItemGroup>
 

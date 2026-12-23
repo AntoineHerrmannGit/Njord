@@ -229,7 +229,7 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
 | `Njord.Reference` | Référentiel d'instruments, attribution des `InstrumentId`, liens datés avec les identifiants externes (un identifiant désigne au plus un instrument à une date donnée), résolution à une date, OST, rolls, calendriers. Aujourd'hui : symboles Njord et codes des fournisseurs (`InstrumentReference`), splits et dividendes (`CorporateActionUpdate`), règles de marché (`InstrumentDefinitionReader`), voir §7.2. | `IReferenceDataStore`, `IReferenceDataProvider`, `ICorporateActionStore`, `ICorporateActionProvider`, `IInstrumentResolver` | DATA-09, DATA-10 |
 | `Njord.Analytics` | Indicateurs et statistiques, partagés par les graphiques et les stratégies | — (bibliothèque pure) | ANA-02, ANA-04 |
 | `Njord.Pricing` | Modèles de pricing, grecs, courbes, surfaces, calibration | `IPricingModel`, `ICurveBuilder`, `IVolSurfaceBuilder` | PRC-01…06 |
-| `Njord.Strategies` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `Strategy` (classe de base), `IStrategyContext`, `IStrategyCompiler` | STRAT-02, 03, 06, 07 |
+| `Njord.Strategies` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `Strategy` (classe de base), `StrategyLibrary`, `IStrategyContext`, `IStrategyCompiler`, `IStrategyFiles` | STRAT-02, 03, 06, 07 |
 | `Njord.Engine` | Pipeline Disruptor, modes live et replay, handlers ; univers négociable de la session (`TradableUniverse`, `InstrumentSpecTable`) | `IEventHandler<T>` | NF-01, STRAT-02 |
 | `Njord.Backtest` | Préparation d'un backtest, flux de rejeu, résultats, moteur vectorisé, rapports | — | BT-01…09 |
 | `Njord.Optimization` | Recherche de paramètres, walk-forward, validation, allocation de portefeuille, répartition sur workers | `IOptimizer`, `IObjective` | OPT-01…05 |
@@ -311,7 +311,7 @@ Aucune base de données (`ADR-007`). Le store de market data est conçu pour pou
 |---|---|
 | Configuration, workspaces, dashboards, paramètres de stratégie | JSON (`System.Text.Json`), lisible et éditable à la main |
 | Référentiel d'instruments | JSON par classe d'actifs, chargé et indexé en mémoire |
-| Code des stratégies et versions | Fichiers sources `.cs` ; version identifiée par l'empreinte du code et des paramètres (`STRAT-07`) |
+| Code des stratégies et versions | Fichiers sources `.cs`, un dossier par stratégie et un dossier commun ; version identifiée par l'empreinte du code, enregistrée à côté des valeurs des paramètres (`STRAT-07`) |
 | Résultats de backtest et d'optimisation | Dossier par exécution : manifeste JSON, séries de résultats en format colonnaire, journal d'événements |
 | Ordres, exécutions, actions (live et simulé) | **Journal d'événements binaire, en ajout seul** (§8) |
 
@@ -341,7 +341,7 @@ Aucune base de données (`ADR-007`). Le store de market data est conçu pour pou
 ├── rates/             courbes de taux, un fichier par courbe
 ├── reference/         référentiel d'instruments, OST (corporate-actions/), calendriers
 ├── marketdata/        store de market data (un fichier par version d'un jour)
-├── strategies/        sources des stratégies
+├── strategies/        sources des stratégies (ou le dossier `Njord:Data:StrategiesFolder`)
 ├── runs/              résultats de backtests et d'optimisations
 ├── journal/           journaux d'événements du Live
 └── logs/              journaux applicatifs
@@ -404,6 +404,7 @@ La conversion entre virgule fixe et `double` est faite à la frontière, par des
 - **Deux niveaux** (décision du 23/12/2026) : la classe de base `Strategy` pour la technique, l'assemblage de briques (signaux, filtres, taille, sorties) pour le métier.
 - **Libertés** (décision du 23/12/2026) : fichiers, réseau et threads sont permis ; l'auteur répond alors de la reproductibilité. Seule l'horloge du système est interdite. Les ordres ne partent que pendant un événement, sur son thread (`StrategyRunner`, `TurnCheckedContext`), sinon leur ordre changerait d'une exécution à l'autre.
 - **Indicateurs** (`Njord.Analytics`, `ANA-02`) : mis à jour barre après barre, en `double`, sans allocation et à un coût qui ne dépend pas de la longueur (sommes glissantes), les mêmes pour les graphiques et les stratégies. Une stratégie les suit par `Follow` : ils sont mis à jour avant elle, et recalés lors d'un changement de capital, car les prix restent bruts.
+- **Bibliothèque** (`StrategyLibrary`, `STRAT-07`) : lit un dossier de stratégie et le dossier commun une seule fois, en calcule la version (`StrategyVersion`), puis compile exactement ce qui a été lu. Elle décide de ce qui compte dans une version ; les fichiers viennent du port `IStrategyFiles` (`Njord.Storage`). La commande `check-strategies` du Host vérifie les stratégies sans le démarrer.
 - **Briques** (`Bricks`, `STRAT-06`) : `ComposedStrategy` décrit chaque instrument avec `StrategyBuilder` ; `BrickTrader` décide à la fin de chaque barre et envoie les ordres. Une brique déclare ce dont elle dépend, et n'est mise à jour qu'une fois par barre, après ses dépendances. Le stop et l'objectif sont de vrais ordres, que les briques recalent lors d'un split, car le moteur ne modifie jamais un ordre en attente.
 - Le module ne connaît pas le moteur : `StrategyRunner` reçoit les événements, et `Njord.Engine` s'y branchera par un adaptateur (étape 14).
 

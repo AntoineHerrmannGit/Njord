@@ -15,6 +15,7 @@
     <ProjectReference Include="..\..\Modules\Njord.Backtest\Njord.Backtest.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Data\Njord.Data.csproj" />
     <ProjectReference Include="..\..\Modules\Njord.Reference\Njord.Reference.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Strategies\Njord.Strategies.csproj" />
   </ItemGroup>
 
   <ItemGroup>

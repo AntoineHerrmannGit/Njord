@@ -4,7 +4,7 @@
 |---|---|
 | **Objet** | Le contrat d'une stratégie C# : événements, ordres, paramètres, règles |
 | **Références** | [01-cadrage-business.md](01-cadrage-business.md) `STRAT-01` à `07`, [02-architecture.md](02-architecture.md) §10 |
-| **État** | Contrat (étape 13a), indicateurs (13b), briques (13c) et compilation à chaud (13d) livrés. À venir : bibliothèque et versions (13e), exécution en backtest (étape 14) |
+| **État** | Contrat (étape 13a), indicateurs (13b), briques (13c), compilation à chaud (13d), bibliothèque et versions (13e) livrés. À venir : exécution en backtest (étape 14) |
 
 ## 1. Exemple
 
@@ -188,3 +188,49 @@ Les fichiers d'une stratégie sont compilés ensemble, en mémoire, sans redéma
 - Chaque stratégie est créée une fois à la compilation, pour lire ses paramètres : son constructeur s'exécute. Ouvrir fichiers et connexions dans `OnStarted`.
 - **Rechargement** : une session en cours garde la version avec laquelle elle a démarré ; la suivante prend la nouvelle. La mémoire de l'ancienne est rendue quand plus rien ne l'utilise.
 - Quand une stratégie échoue, l'erreur donne son fichier et sa ligne.
+
+## 9. Bibliothèque et versions
+
+Un dossier par stratégie, et un dossier `common` pour le code partagé :
+
+```text
+strategies/
+├── common/            compilé avec chaque stratégie
+│   └── ProtectedStrategy.cs
+├── Crossover/         le nom de la stratégie
+│   ├── Crossover.cs
+│   └── data/          données de la stratégie, jamais compilées
+└── Pullback/
+    └── Pullback.cs
+```
+
+- **Emplacement** : `strategies/` dans le dossier de données, ou le dossier donné par `Njord:Data:StrategiesFolder`, par exemple un dépôt Git à part. Njord n'y écrit jamais.
+- **Fichiers lus** : tous les `.cs`, sous-dossiers compris, et tout le contenu de `data/`, y compris celui de `common/data/`. Sont ignorés : les autres fichiers (notes, projet de l'éditeur), les dossiers `bin` et `obj`, et ceux dont le nom commence par un point.
+- **Dans `common`**, ne mettre que des classes abstraites ou utilitaires : une stratégie complète apparaîtrait dans tous les dossiers.
+
+**Version.** C'est l'empreinte (SHA-256) des fichiers de la stratégie **et** du dossier commun. Tout changement en donne une autre ; remettre les fichiers comme avant redonne l'ancienne. Modifier `common` change donc la version de toutes les stratégies, même de celles qui n'utilisent pas ce qui a changé : la règle est simple et n'oublie rien. Les fins de ligne du code ne comptent pas, pour que la version soit la même sous Windows et Linux ; dans `data/`, chaque octet compte. Un résultat sera rattaché à cette version et aux valeurs des paramètres (étape 14).
+
+L'empreinte identifie le code, elle ne le conserve pas : garder l'historique des fichiers dans Git. La stratégie ne connaît pas encore le chemin de son dossier `data/` : sa session le lui donnera (étape 14).
+
+**Vérifier** sans rien négocier :
+
+```shell
+Njord.Host check-strategies                # toutes
+Njord.Host check-strategies Crossover      # une seule
+```
+
+```text
+Crossover: correct, version 1ecddba60732
+  Crossover
+    fast = 20, at least 1: Bars of the fast average.
+Pullback: cannot be used, version 17241924bfd4
+  Pullback/Pullback.cs(29,29): error CS0115: …
+```
+
+| Code de sortie | Sens |
+|---|---|
+| 0 | Toutes les stratégies vérifiées sont utilisables |
+| 1 | Au moins une ne l'est pas, ou un fichier est illisible |
+| 2 | Nom inconnu, ou bibliothèque vide |
+
+**Exemples** : `examples/strategies/` dans le dépôt. `Crossover` et `Breakout` assemblent des briques et partagent leur gestion du risque ; `Pullback` est écrite avec les événements. Ils montrent comment écrire une stratégie, pas comment gagner de l'argent. Pour les vérifier : `check-strategies --Njord:Data:StrategiesFolder=examples/strategies`.
