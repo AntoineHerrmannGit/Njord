@@ -75,6 +75,16 @@ public sealed class TradingSessionSetTests
     }
 
     [Fact]
+    public void Period_that_touches_a_session_is_open()
+    {
+        Assert.True(_set.IsOpenDuring(_newYork, Utc(2026, 12, 18, 0, 0), Utc(2026, 12, 19, 0, 0)));
+        Assert.True(_set.IsOpenDuring(_newYork, Utc(2026, 12, 18, 14, 0), Utc(2026, 12, 18, 14, 31)));
+        Assert.False(_set.IsOpenDuring(_newYork, Utc(2026, 12, 18, 14, 0), Utc(2026, 12, 18, 14, 30)));
+        Assert.False(_set.IsOpenDuring(_newYork, Utc(2026, 12, 18, 21, 0), Utc(2026, 12, 18, 22, 0)));
+        Assert.True(_set.IsOpenDuring(TradingCalendarId.Continuous, Utc(2026, 12, 19, 0, 0), Utc(2026, 12, 19, 1, 0)));
+    }
+
+    [Fact]
     public void Continuous_instrument_is_always_open()
     {
         Assert.True(_set.IsOpen(TradingCalendarId.Continuous, Utc(2026, 12, 19, 3, 0)));

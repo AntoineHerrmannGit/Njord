@@ -15,12 +15,13 @@ public sealed class OrderTests
     {
         var working = Working(OrderRequest.Limit(_apple, OrderSide.Buy, Lots(300), Dollars(10m), TimeInForce.Day));
 
-        var partly = working.After(OrderEvent.Filled(_id, At(3), Lots(100), Dollars(9m)));
-        var filled = partly.After(OrderEvent.Filled(_id, At(4), Lots(200), Dollars(10m)));
+        var partly = working.After(OrderEvent.Filled(_id, At(3), Lots(100), Dollars(9m), 1m));
+        var filled = partly.After(OrderEvent.Filled(_id, At(4), Lots(200), Dollars(10m), 1m));
 
         Assert.Equal((OrderStatus.Working, Lots(200), Dollars(9m)), (partly.Status, partly.RemainingQuantity, partly.AverageFillPrice));
         Assert.Equal((OrderStatus.Filled, Quantity.Zero, new Price(9_666_666_666)), (filled.Status, filled.RemainingQuantity, filled.AverageFillPrice));
         Assert.False(filled.IsOpen);
+        Assert.Equal(2m, filled.Fees);
         Assert.Equal(Price.Undefined, working.AverageFillPrice);
     }
 
@@ -28,7 +29,7 @@ public sealed class OrderTests
     public void Stop_can_be_filled_only_once_triggered()
     {
         var waiting = Working(OrderRequest.Stop(_apple, OrderSide.Sell, Lots(100), Dollars(8m), TimeInForce.Day));
-        var fill = OrderEvent.Filled(_id, At(4), Lots(100), Dollars(7.9m));
+        var fill = OrderEvent.Filled(_id, At(4), Lots(100), Dollars(7.9m), 1m);
 
         Assert.False(waiting.IsFillable);
         Assert.Throws<InvalidOperationException>(() => waiting.After(in fill));
@@ -42,7 +43,7 @@ public sealed class OrderTests
         OrderEvent[] events =
         [
             OrderEvent.Accepted(_id, At(2)),
-            OrderEvent.Filled(_id, At(3), Lots(100), Dollars(10m)),
+            OrderEvent.Filled(_id, At(3), Lots(100), Dollars(10m), 1m),
             OrderEvent.Amended(_id, At(4), request.WithLimitPrice(Dollars(11m))),
             OrderEvent.Cancelled(_id, At(5)),
         ];
@@ -52,6 +53,7 @@ public sealed class OrderTests
 
         Assert.Equal(first, second);
         Assert.Equal((OrderStatus.Cancelled, Lots(100), Dollars(11m), At(5)), (first.Status, first.FilledQuantity, first.Request.LimitPrice, first.UpdatedAt));
+        Assert.Equal(At(4), first.TermsSince);
     }
 
     [Fact]
@@ -61,15 +63,15 @@ public sealed class OrderTests
         var working = submitted.After(OrderEvent.Accepted(_id, At(2)));
         var cancelled = working.After(OrderEvent.Cancelled(_id, At(3)));
 
-        AssertRefused(submitted, OrderEvent.Filled(_id, At(3), Lots(100), Dollars(1m)));
+        AssertRefused(submitted, OrderEvent.Filled(_id, At(3), Lots(100), Dollars(1m), 1m));
         AssertRefused(submitted, OrderEvent.Submitted(_id, At(3), submitted.Request, At(9)));
         AssertRefused(working, OrderEvent.Accepted(_id, At(3)));
         AssertRefused(working, OrderEvent.Triggered(_id, At(3)));
-        AssertRefused(working, OrderEvent.Filled(_id, At(3), Lots(101), Dollars(1m)));
-        AssertRefused(working, OrderEvent.Filled(_id, At(3), Lots(100), Price.Undefined));
+        AssertRefused(working, OrderEvent.Filled(_id, At(3), Lots(101), Dollars(1m), 1m));
+        AssertRefused(working, OrderEvent.Filled(_id, At(3), Lots(100), Price.Undefined, 1m));
         AssertRefused(working, OrderEvent.Cancelled(_id, At(1)));
         AssertRefused(working, OrderEvent.Cancelled(new OrderId(2), At(3)));
-        AssertRefused(cancelled, OrderEvent.Filled(_id, At(4), Lots(100), Dollars(1m)));
+        AssertRefused(cancelled, OrderEvent.Filled(_id, At(4), Lots(100), Dollars(1m), 1m));
         AssertRefused(cancelled, OrderEvent.Expired(_id, At(4)));
         Assert.Throws<ArgumentException>(() => Order.From(OrderEvent.Accepted(_id, At(1))));
     }

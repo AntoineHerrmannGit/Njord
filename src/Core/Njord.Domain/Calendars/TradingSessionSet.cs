@@ -143,7 +143,29 @@ public sealed class TradingSessionSet
             return true;
         }
 
-        // Finds the last window opening at or before the time, then checks it has not closed yet.
+        var candidate = LastWindowOpenedBy(calendar, time);
+        return candidate >= 0 && time < _closes[candidate];
+    }
+
+    /// <summary>
+    /// True when the market of <paramref name="calendar"/> is in session at some instant from <paramref name="from"/>
+    /// included to <paramref name="until"/> excluded, e.g. during a bar; always for a continuous one.
+    /// </summary>
+    public bool IsOpenDuring(TradingCalendarId calendar, Timestamp from, Timestamp until)
+    {
+        if (calendar.IsContinuous)
+        {
+            return true;
+        }
+
+        // Among the windows that open before the end, the last one is the last to close.
+        var candidate = LastWindowOpenedBy(calendar, new Timestamp(until.Nanoseconds - 1));
+        return candidate >= 0 && from < _closes[candidate];
+    }
+
+    /// <summary>Position of the last window that opens at or before <paramref name="time"/>; -1 when there is none.</summary>
+    private int LastWindowOpenedBy(TradingCalendarId calendar, Timestamp time)
+    {
         var low = _firstWindow[calendar.Value];
         var high = low + _windowCount[calendar.Value] - 1;
         var candidate = -1;
@@ -161,6 +183,6 @@ public sealed class TradingSessionSet
             }
         }
 
-        return candidate >= 0 && time < _closes[candidate];
+        return candidate;
     }
 }

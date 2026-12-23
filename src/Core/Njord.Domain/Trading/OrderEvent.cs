@@ -39,6 +39,9 @@ public readonly record struct OrderEvent
     /// <summary>Price of a fill.</summary>
     public Price Price { get; private init; }
 
+    /// <summary>Fees and taxes of a fill, in the currency of the instrument.</summary>
+    public decimal Fees { get; private init; }
+
     /// <summary>Why the order was rejected.</summary>
     public OrderRejectionReason Reason { get; private init; }
 
@@ -58,9 +61,12 @@ public readonly record struct OrderEvent
     public static OrderEvent Triggered(OrderId order, Timestamp time)
         => new(order, OrderEventKind.Triggered, time);
 
-    /// <summary>The order was filled for <paramref name="quantity"/> at <paramref name="price"/>.</summary>
-    public static OrderEvent Filled(OrderId order, Timestamp time, Quantity quantity, Price price)
-        => new(order, OrderEventKind.Filled, time) { Quantity = quantity, Price = price };
+    /// <summary>
+    /// The order was filled for <paramref name="quantity"/> at <paramref name="price"/>, which cost
+    /// <paramref name="fees"/> in the currency of the instrument.
+    /// </summary>
+    public static OrderEvent Filled(OrderId order, Timestamp time, Quantity quantity, Price price, decimal fees)
+        => new(order, OrderEventKind.Filled, time) { Quantity = quantity, Price = price, Fees = fees };
 
     /// <summary>The terms of the order are now <paramref name="request"/>.</summary>
     public static OrderEvent Amended(OrderId order, Timestamp time, in OrderRequest request)
