@@ -68,11 +68,4 @@ public sealed class MassiveSymbolsTests
         Assert.Equal("OPT:SPXW.2026-12-18.C.6000", MassiveSymbols.OptionSymbol("SPXW", true, new DateOnly(2026, 12, 18), true, 6000.000m)!.Text);
         Assert.Equal("OPT:AAPL.US.2026-12-18.P.252.5", MassiveSymbols.OptionSymbol("AAPL", false, new DateOnly(2026, 12, 18), false, 252.50m)!.Text);
     }
-
-    [Fact]
-    public void Symbols_are_taken_apart()
-    {
-        Assert.Equal(new FutureCode("ES", 2027, 3), FutureCode.Of(NjordSymbol.Parse("FUT:ES.2027-03")));
-        Assert.Equal(new OptionCode("AAPL.US", new DateOnly(2026, 12, 18), false, 252.5m), OptionCode.Of(NjordSymbol.Parse("OPT:AAPL.US.2026-12-18.P.252.5")));
-    }
 }

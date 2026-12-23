@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
@@ -35,6 +36,12 @@ public static class HostComposition
     /// <summary>Section of the data: data folder, secrets file.</summary>
     public const string DataSection = "Njord:Data";
 
+    /// <summary>Section of the instrument reference: market rules and trading calendars.</summary>
+    public const string ReferenceSection = "Njord:Reference";
+
+    /// <summary>The rules of the markets shipped with Njord, which every other source of configuration can override.</summary>
+    private const string MarketRulesFile = "market-rules.json";
+
     /// <summary>The contracts of the installation: every process must declare exactly these to join the bus.</summary>
     public static BusCatalogSet Catalogs { get; } = new([Njord.Contracts.BusContractCatalog.Identity]);
 
@@ -45,7 +52,7 @@ public static class HostComposition
     /// <summary>
     /// Creates the builder of the Host, configured from <paramref name="args"/>, appsettings.json, the environment, then
     /// <paramref name="settings"/>, which win. The settings are known before the plugins register their services.
-    /// appsettings.json is the one beside the Host, whatever folder it is started from.
+    /// The market rules come first, so that any of these can change one. appsettings.json is the one beside the Host, whatever folder it is started from.
     /// </summary>
     public static HostApplicationBuilder CreateBuilder(string[] args, IEnumerable<KeyValuePair<string, string?>> settings)
     {
@@ -55,6 +62,7 @@ public static class HostComposition
             ContentRootPath = AppContext.BaseDirectory,
         });
         builder.Configuration.AddInMemoryCollection(settings);
+        builder.Configuration.Sources.Insert(0, new JsonConfigurationSource { Path = MarketRulesFile, FileProvider = builder.Environment.ContentRootFileProvider });
         builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true }));
         var data = builder.Configuration.GetSection(DataSection);
         builder.Services
@@ -64,6 +72,7 @@ public static class HostComposition
             .AddJsonReferenceDataStore(data)
             .AddJsonRateCurveStore(data)
             .AddInstrumentReference()
+            .AddMarketRules(builder.Configuration.GetSection(ReferenceSection))
             .AddFileSecrets(data)
             .AddSharedHttpClient()
             .AddMarketDataHistory(data)

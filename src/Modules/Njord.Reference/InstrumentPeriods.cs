@@ -54,6 +54,25 @@ public static class InstrumentPeriods
         return DayRange.DayOf(lastInstant);
     }
 
+    /// <summary>
+    /// The last day <paramref name="entry"/> has a code at a provider, such as the last trading day of a future; the
+    /// earliest when the providers differ, null while every code is open or when there is none.
+    /// </summary>
+    public static DateOnly? LastDayAtProviders(InstrumentEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        DateOnly? last = null;
+        foreach (var scheme in entry.Identifiers.Select(mapping => mapping.Identifier.Scheme).Distinct())
+        {
+            if (scheme != IdentifierScheme.Njord)
+            {
+                last = Earliest(last, LastDayOf(PeriodsOf(entry, scheme)));
+            }
+        }
+
+        return last;
+    }
+
     private static List<ValidityPeriod> PeriodsOf(InstrumentEntry entry, IdentifierScheme scheme)
         => entry.Identifiers
             .Where(mapping => mapping.Identifier.Scheme == scheme)

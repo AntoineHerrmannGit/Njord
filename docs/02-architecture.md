@@ -144,6 +144,17 @@ C'est la garantie centrale de continuité entre backtest et live (`STRAT-02`) et
 
 La stratégie, les indicateurs, le risque pré-trade et l'OMS sont **les mêmes composants** dans les trois colonnes.
 
+### 5.1 Moteur de backtest (décision du 23/12/2026)
+
+Le moteur est construit avant l'écriture des stratégies en script, et sans en dépendre : il ne connaît que le port d'un **agent**, qui reçoit des événements et envoie des ordres. Les scripts s'y brancheront par un adaptateur.
+
+- **Une boucle, un thread.** Les événements de toutes les séries (barres, trades, quotes), des séances et des opérations sur titres sont fusionnés dans l'ordre où ils sont **connus** : une barre à sa clôture. À instant égal, un ordre fixe les départage.
+- **À chaque donnée, dans cet ordre** : la venue simulée la confronte aux ordres déjà en attente ; le portefeuille enregistre les exécutions ; l'agent reçoit ses exécutions, puis la donnée ; ses nouveaux ordres sont contrôlés et mis en attente. Un ordre ne s'exécute donc jamais sur la donnée qui l'a provoqué.
+- **Signal et exécution séparés** : la série qui exécute les ordres d'un instrument se choisit indépendamment de celles que l'agent regarde.
+- **Remplissage** : sur des barres, un ordre limité est exécuté par défaut si le prix dépasse la limite d'un pas ; un réglage accepte le prix touché. Quand une barre atteint un stop et un objectif, le cas défavorable est retenu.
+- **Prix bruts** : splits et dividendes modifient la position et les liquidités (§6.1).
+- **Le Host prépare, le Worker calcule** à partir des fichiers locaux, sans réseau. Une donnée manquante arrête le backtest avant son départ. Le manifeste garde les réglages et la date de connaissance des données.
+
 ---
 
 ## 6. Modules (architecture hexagonale)
@@ -180,15 +191,16 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
 | Module | Responsabilité | Ports principaux (exemples) | Exigences |
 |---|---|---|---|
 | `Njord.Data` | Ingestion, cache, stockage et rejeu de market data ; qualité ; agrégation | `IHistoricalDataProvider`, `IMarketDataFeed`, `IMarketDataStore`, `IMarketDataCache`, `IStorageBackend`, `IRateCurveStore`, `IRateCurveProvider` | DATA-01…14 |
-| `Njord.Reference` | Référentiel d'instruments, attribution des `InstrumentId`, liens datés avec les identifiants externes (un identifiant désigne au plus un instrument à une date donnée), résolution à une date, OST, rolls, calendriers. Aujourd'hui : symboles Njord et codes des fournisseurs (`InstrumentReference`), splits et dividendes (`CorporateActionUpdate`), voir §7.2. | `IReferenceDataStore`, `IReferenceDataProvider`, `ICorporateActionStore`, `ICorporateActionProvider`, `IInstrumentResolver` | DATA-09, DATA-10 |
+| `Njord.Reference` | Référentiel d'instruments, attribution des `InstrumentId`, liens datés avec les identifiants externes (un identifiant désigne au plus un instrument à une date donnée), résolution à une date, OST, rolls, calendriers. Aujourd'hui : symboles Njord et codes des fournisseurs (`InstrumentReference`), splits et dividendes (`CorporateActionUpdate`), règles de marché (`InstrumentDefinitionReader`), voir §7.2. | `IReferenceDataStore`, `IReferenceDataProvider`, `ICorporateActionStore`, `ICorporateActionProvider`, `IInstrumentResolver` | DATA-09, DATA-10 |
 | `Njord.Analytics` | Indicateurs et statistiques, partagés par les graphiques et les stratégies | — (bibliothèque pure) | ANA-02, ANA-04 |
 | `Njord.Pricing` | Modèles de pricing, grecs, courbes, surfaces, calibration | `IPricingModel`, `ICurveBuilder`, `IVolSurfaceBuilder` | PRC-01…06 |
 | `Njord.Strategy` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `IStrategy`, `IStrategyContext`, `IStrategyCompiler` | STRAT-02, 03, 06, 07 |
 | `Njord.Engine` | Pipeline Disruptor, modes live et replay, handlers ; univers négociable de la session (`TradableUniverse`, `InstrumentSpecTable`) | `IEventHandler<T>` | NF-01, STRAT-02 |
-| `Njord.Backtest` | Moteurs événementiel et vectorisé, modèles de remplissage et de coûts, rapports | `IFillModel`, `ICostModel` | BT-01…09 |
+| `Njord.Backtest` | Préparation d'un backtest, flux de rejeu, résultats, moteur vectorisé, rapports | — | BT-01…09 |
 | `Njord.Optimization` | Recherche de paramètres, walk-forward, validation, allocation de portefeuille, répartition sur workers | `IOptimizer`, `IObjective` | OPT-01…05 |
-| `Njord.Execution` | OMS, ordres et états, routage, venue simulée, rapprochement | `IExecutionVenue`, `IOrderRouter` | TRD-01…09 |
-| `Njord.Risk` | Contrôles pré-trade, P&L, expositions, VaR, stress | `IPreTradeCheck`, `IPnlCalculator` | RSK-01…06 |
+| `Njord.Execution` | OMS, ordres et états, routage, venue simulée avec ses modèles de remplissage et de coûts (partagés par le backtest et le trading simulé), rapprochement | `IExecutionVenue`, `IOrderRouter`, `IFillModel`, `ICostModel` | TRD-01…09 |
+| `Njord.Portfolio` | Positions, liquidités par devise, P&L | — | BT-06, RSK-02 |
+| `Njord.Risk` | Contrôles pré-trade, expositions, VaR, stress | `IPreTradeCheck` | RSK-01…06 |
 | `Njord.Monitoring` | Métriques, latences, santé, alertes | `IAlertRule`, `INotifier` | MON-01…05 |
 | `Njord.Security` | **Points d'insertion uniquement** : implémentations par défaut sans effet | `ISecretProvider`, `IAccessPolicy`, `IAuditLog` | NF-08 |
 
@@ -201,7 +213,7 @@ Objectif : **aucune dépendance croisée entre le métier et la technique**. Le 
 | Couche | Projets | Peut référencer |
 |---|---|---|
 | **Noyau** | `Njord.Domain` | rien |
-| **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Risk`, `Monitoring`, `Security` | Noyau, `Njord.Composition`, autres modules métier (ports uniquement) |
+| **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Portfolio`, `Risk`, `Monitoring`, `Security` | Noyau, `Njord.Composition`, autres modules métier (ports uniquement) |
 | **Contrats d'application** | `Njord.Serialization`, `Njord.Contracts`, `Njord.Plugins.Abstractions`, `Njord.Composition` | Noyau, autres contrats d'application |
 | **Technique** | `Njord.Bus`, `Njord.Storage`, `Njord.Platform`, `Njord.Plugins`, `Njord.Scripting`, `Njord.Connector.*` | Noyau, contrats, ports du métier, autres projets techniques |
 | **Présentation** | `Njord.Ui.Core`, `Njord.Ui.Controls`, `Njord.Plugin.*` | Noyau, contrats, technique, bibliothèques métier pures (`Analytics`) |
@@ -214,9 +226,10 @@ Références entre modules métier (graphe acyclique) :
 |---|---|
 | `Optimization` | `Backtest` |
 | `Backtest` | `Engine`, `Data` |
-| `Engine` | `Strategy`, `Risk`, `Execution`, `Data` |
+| `Engine` | `Strategy`, `Risk`, `Execution`, `Portfolio`, `Data` |
 | `Strategy` | `Analytics` |
-| `Risk` | `Pricing` |
+| `Risk` | `Pricing`, `Portfolio` |
+| `Portfolio` | `Execution` |
 | `Data` | `Reference` |
 | `Analytics`, `Pricing`, `Reference`, `Execution`, `Monitoring`, `Security` | Noyau uniquement |
 
@@ -280,6 +293,9 @@ Aucune base de données (`ADR-007`). Le store de market data est conçu pour pou
 - **Fichiers des courbes** : un par courbe, `rates/<courbe>.json`, derrière le port `IRateCurveStore`, avec les chiffres exacts de la source (paramètres de Svensson ou taux au pair, en %).
 - **Sources des courbes** : port `IRateCurveProvider`, un par courbe, choisi par son nom ; plugin `Njord.Connector.OfficialRates`, gratuit, sans clé ni réglage. **Fed** (`feds200628.csv`) : tout l'historique depuis 1961 en un fichier, remplacé chaque semaine, donc relu en entier, ce qui révèle les révisions ; notes et obligations seulement, donc moins fiable sous un an. **Trésor américain** : un fichier par année depuis 1990, bons compris ; au Nouvel An, le fichier de l'année n'existe pas encore. **BCE** (`data-api.ecb.europa.eu`, jeu `YC`) : paramètres depuis septembre 2004, demandés à partir d'un jour ; service lent (10 à 60 s mesurées) et parfois en erreur passagère. Un jour publié sans aucun taux est sauté. Conditions d'usage : domaine public pour la Fed ; réutilisation libre pour la BCE en citant la source, et un produit payant doit dire que ces données sont gratuites sur son site.
 - **Mise à jour des courbes** : `RateCurveUpdate` (`Njord.Data`) ajoute les jours manquants et garde les révisions. La première fois, tout l'historique est téléchargé, par la commande `Njord.Host update-rate-curves [--whole-history] [EUR.ALL.ECB …]` (sans nom : toutes les courbes ; le Host ne démarre pas ; code de sortie 1 si une courbe échoue, 2 si le nom est inconnu). Ensuite, les 30 jours avant le dernier enregistré sont redemandés avec les nouveaux, pour voir les révisions récentes ; `--whole-history` redemande tout. `RateCurveUpdateService` tient à jour **les seules courbes déjà chargées** : au démarrage du Host, puis toutes les heures, celles dont la source a répondu il y a plus d'un jour ; une source en panne est donc réinterrogée une heure plus tard.
+- **Règles de marché** : `InstrumentDefinitionReader` donne la fiche complète d'un instrument (`Instrument`, §6.1), telle qu'un moteur en a besoin pour négocier : identité du référentiel, termes lus dans le symbole, règles de la configuration `Njord:Reference` (décision du 23/12/2026). Une règle de `MarketRules` nomme les symboles qu'elle couvre (`EQ:*.US`, `FUT:ES.*`, `EQ:BRK-A.US`) et donne place, devise, pas par palier de prix, lot, multiplicateur, calendrier, et pour un dérivé règlement, exercice et sous-jacent. Si plusieurs règles couvrent un symbole, chaque réglage vient de la plus précise qui le donne : une exception n'écrit que ce qui change ; deux règles aussi précises sont une erreur. Un réglage absent refuse l'instrument, avec son nom : jamais de valeur devinée.
+- **Règles livrées** : `market-rules.json`, à côté du Host, lu avant `appsettings.json`, qui peut donc changer un réglage : actions, ETF et options américaines, options SPX et VIX, principaux futures du groupe CME, change. Calendriers de 2010 à 2028. Limites : les règles d'aujourd'hui valent aussi pour le passé ; les demi-cents de la règle 612 de la SEC, les séances écourtées du CME et le dernier jour de négociation des options SPX et VIX du matin (la veille de l'échéance) ne sont pas décrits ; la place des actions américaines est `XNYS` pour toutes ; les options d'une classe hors SPY, QQQ et IWM ont un pas de 0,05 puis 0,10 USD, prudent pour celles cotées au cent.
+- **Échéance d'un future** : le dernier jour de validité de son code chez le fournisseur ; inconnue, l'instrument est refusé.
 - **Plus tard** : caractéristiques complètes des instruments et version bitemporelle des liens.
 
 ### 7.3 Arborescence des données
@@ -484,6 +500,7 @@ Njord/
 │   │   ├── Njord.Backtest/
 │   │   ├── Njord.Optimization/
 │   │   ├── Njord.Execution/
+│   │   ├── Njord.Portfolio/
 │   │   ├── Njord.Risk/
 │   │   ├── Njord.Monitoring/
 │   │   └── Njord.Security/

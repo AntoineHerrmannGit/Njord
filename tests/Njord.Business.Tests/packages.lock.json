@@ -433,6 +433,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.DependencyInjection.Abstractions": "[10.0.13, )",
+          "Microsoft.Extensions.Options.ConfigurationExtensions": "[10.0.13, )",
           "Njord.Composition": "[1.0.0, )",
           "Njord.Domain": "[1.0.0, )"
         }

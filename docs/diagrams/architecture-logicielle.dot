@@ -81,6 +81,7 @@ digraph NjordArchitecture {
     strategy     [label="Njord.Strategy"];
     risk         [label="Njord.Risk"];
     execution    [label="Njord.Execution"];
+    portfolio    [label="Njord.Portfolio"];
     data         [label="Njord.Data"];
     reference    [label="Njord.Reference"];
     analytics    [label="Njord.Analytics"];
@@ -104,9 +105,12 @@ digraph NjordArchitecture {
   engine       -> strategy;
   engine       -> risk;
   engine       -> execution;
+  engine       -> portfolio;
   engine       -> data;
   strategy     -> analytics;
   risk         -> pricing;
+  risk         -> portfolio;
+  portfolio    -> execution;
   data         -> reference;
 
   // ================================================================== Technique → métier : implémente les ports (turquoise)
