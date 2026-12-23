@@ -53,6 +53,25 @@ public sealed class TradingSessionSet
     public int Count
         => _firstWindow.Length;
 
+    /// <summary>The windows of <paramref name="calendar"/>, in chronological order. Allocates: not for the hot path.</summary>
+    /// <exception cref="ArgumentException"><paramref name="calendar"/> is continuous: it has no session.</exception>
+    public IReadOnlyList<SessionWindow> WindowsOf(TradingCalendarId calendar)
+    {
+        if (calendar.IsContinuous)
+        {
+            throw new ArgumentException("An instrument without calendar has no session.", nameof(calendar));
+        }
+
+        var first = _firstWindow[calendar.Value];
+        var windows = new SessionWindow[_windowCount[calendar.Value]];
+        for (var index = 0; index < windows.Length; index++)
+        {
+            windows[index] = new SessionWindow(_opens[first + index], _closes[first + index]);
+        }
+
+        return windows;
+    }
+
     /// <summary>
     /// True when the market of <paramref name="calendar"/> is in session at <paramref name="time"/>; always for a
     /// continuous one.

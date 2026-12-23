@@ -339,6 +339,13 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "njord.backtest": {
+        "type": "Project",
+        "dependencies": {
+          "Njord.Data": "[1.0.0, )",
+          "Njord.Domain": "[1.0.0, )"
+        }
+      },
       "njord.bus": {
         "type": "Project",
         "dependencies": {

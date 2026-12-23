@@ -36,6 +36,13 @@ public sealed class TradingSessionSetTests
     }
 
     [Fact]
+    public void Windows_of_a_calendar_are_given_back()
+    {
+        Assert.Equal(Tokyo().SessionsBetween(Friday, Monday), _set.WindowsOf(_tokyo));
+        Assert.Throws<ArgumentException>(() => _set.WindowsOf(TradingCalendarId.Continuous));
+    }
+
+    [Fact]
     public void Continuous_instrument_is_always_open()
     {
         Assert.True(_set.IsOpen(TradingCalendarId.Continuous, Utc(2026, 12, 19, 3, 0)));
