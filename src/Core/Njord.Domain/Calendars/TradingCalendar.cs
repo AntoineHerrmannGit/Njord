@@ -162,6 +162,25 @@ public sealed record TradingCalendar
         return merged;
     }
 
+    /// <summary>
+    /// The closing instant of every trading day from <paramref name="firstTradingDay"/> to
+    /// <paramref name="lastTradingDay"/> included, in chronological order, even when the next session follows at once.
+    /// </summary>
+    public IReadOnlyList<Timestamp> DayClosesBetween(DateOnly firstTradingDay, DateOnly lastTradingDay)
+    {
+        var closes = new List<Timestamp>();
+        for (var day = firstTradingDay; day <= lastTradingDay; day = day.AddDays(1))
+        {
+            var close = CloseOn(day);
+            if (close is not null)
+            {
+                closes.Add(close.Value);
+            }
+        }
+
+        return closes;
+    }
+
     /// <summary>True when the market is in session at <paramref name="time"/>.</summary>
     public bool IsOpenAt(Timestamp time)
     {

@@ -14,13 +14,30 @@ public sealed class TradingSessionSet
     private readonly Timestamp[] _closes;
     private readonly int[] _firstWindow;
     private readonly int[] _windowCount;
+    private readonly Timestamp[][] _dayCloses;
 
     /// <summary>Builds the set; the calendar at index i gets <see cref="TradingCalendarId"/> i.</summary>
     /// <param name="calendars">The windows of each calendar, in chronological order and without overlap.</param>
-    /// <exception cref="ArgumentException">The windows of a calendar are not in chronological order or overlap.</exception>
-    public TradingSessionSet(IReadOnlyList<IReadOnlyList<SessionWindow>> calendars)
+    /// <param name="dayCloses">The closing instants of the trading days of each calendar, in chronological order.</param>
+    /// <exception cref="ArgumentException">
+    /// The windows or the closes of a calendar are not in chronological order, windows overlap, or a calendar has no
+    /// list of closes.
+    /// </exception>
+    public TradingSessionSet(IReadOnlyList<IReadOnlyList<SessionWindow>> calendars, IReadOnlyList<IReadOnlyList<Timestamp>> dayCloses)
     {
         ArgumentNullException.ThrowIfNull(calendars);
+        ArgumentNullException.ThrowIfNull(dayCloses);
+        if (dayCloses.Count != calendars.Count)
+        {
+            throw new ArgumentException("Every calendar needs its closes.", nameof(dayCloses));
+        }
+
+        _dayCloses = dayCloses.Select(closes => closes.ToArray()).ToArray();
+        if (_dayCloses.Any(closes => !closes.SequenceEqual(closes.Order())))
+        {
+            throw new ArgumentException("The closes of a calendar must be in chronological order.", nameof(dayCloses));
+        }
+
         var windows = new List<SessionWindow>();
         _firstWindow = new int[calendars.Count];
         _windowCount = new int[calendars.Count];
@@ -44,6 +61,14 @@ public sealed class TradingSessionSet
 
         _opens = [.. windows.Select(window => window.Open)];
         _closes = [.. windows.Select(window => window.Close)];
+    }
+
+    /// <summary>Builds the set of calendars that have one session a day: each window ends its trading day.</summary>
+    /// <param name="calendars">The windows of each calendar, in chronological order and without overlap.</param>
+    /// <exception cref="ArgumentException">The windows of a calendar are not in chronological order or overlap.</exception>
+    public TradingSessionSet(IReadOnlyList<IReadOnlyList<SessionWindow>> calendars)
+        : this(calendars, [.. calendars.Select(calendar => calendar.Select(window => window.Close).ToArray())])
+    {
     }
 
     /// <summary>A set without calendars.</summary>
@@ -70,6 +95,41 @@ public sealed class TradingSessionSet
         }
 
         return windows;
+    }
+
+    /// <summary>
+    /// The first close of a trading day of <paramref name="calendar"/> after <paramref name="time"/>: that of the day
+    /// under way, or of the next one when the market is closed. A pause between two sessions of a day is no close. The
+    /// trading day of a continuous calendar ends at midnight UTC.
+    /// </summary>
+    /// <returns>False when the set holds no later trading day.</returns>
+    public bool TryGetDayClose(TradingCalendarId calendar, Timestamp time, out Timestamp close)
+    {
+        if (calendar.IsContinuous)
+        {
+            var today = DateOnly.FromDateTime(time.ToDateTime());
+            close = Timestamp.FromDateTime(today.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+            return true;
+        }
+
+        var closes = _dayCloses[calendar.Value];
+        var low = 0;
+        var high = closes.Length;
+        while (low < high)
+        {
+            var middle = low + ((high - low) / 2);
+            if (closes[middle] <= time)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        close = low < closes.Length ? closes[low] : Timestamp.MaxValue;
+        return low < closes.Length;
     }
 
     /// <summary>

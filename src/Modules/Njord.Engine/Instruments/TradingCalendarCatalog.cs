@@ -49,6 +49,7 @@ public sealed class TradingCalendarCatalog
         }
 
         var windows = _calendars.Select(calendar => calendar.SessionsBetween(firstTradingDay, lastTradingDay)).ToList();
-        return new TradingSessionSet(windows);
+        var dayCloses = _calendars.Select(calendar => calendar.DayClosesBetween(firstTradingDay, lastTradingDay)).ToList();
+        return new TradingSessionSet(windows, dayCloses);
     }
 }
