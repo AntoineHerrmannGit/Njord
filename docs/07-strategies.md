@@ -4,7 +4,7 @@
 |---|---|
 | **Objet** | Le contrat d'une stratégie C# : événements, ordres, paramètres, règles |
 | **Références** | [01-cadrage-business.md](01-cadrage-business.md) `STRAT-01` à `07`, [02-architecture.md](02-architecture.md) §10 |
-| **État** | Contrat (étape 13a) et indicateurs (13b) livrés. À venir : briques (13c), compilation à chaud (13d), bibliothèque et versions (13e), exécution en backtest (étape 14) |
+| **État** | Contrat (étape 13a), indicateurs (13b) et briques (13c) livrés. À venir : compilation à chaud (13d), bibliothèque et versions (13e), exécution en backtest (étape 14) |
 
 ## 1. Exemple
 
@@ -104,7 +104,62 @@ protected override void OnStarted()
 
 **Conventions.** Une moyenne exponentielle ou de Wilder part de la moyenne simple des premières valeurs. L'ATR compte la première barre, l'ADX commence à la deuxième. Un autre logiciel peut donc différer un peu sur les premières valeurs. Les tests comparent chaque indicateur à un calcul indépendant fait avec pandas.
 
-## 6. Règles
+## 6. Briques
+
+Une stratégie courante s'écrit en assemblant des briques : hériter de `ComposedStrategy` et la décrire. Les briques envoient les ordres.
+
+```csharp
+public sealed class Trend : ComposedStrategy
+{
+    [Parameter(Minimum = 1)]
+    public int Fast { get; init; } = 20;
+
+    [Parameter(Minimum = 2)]
+    public int Slow { get; init; } = 50;
+
+    protected override void Compose(StrategyBuilder strategy)
+        => strategy
+            .BuyWhen(new CrossesAbove(new Sma(Fast), new Sma(Slow)))
+            .OnlyWhen(new IsAbove(new Adx(), 25))
+            .Trade(new RiskFraction(0.01))
+            .StopLoss(new AtrMultiple(3))
+            .TakeProfit(new RiskMultiple(2))
+            .ExitWhen(new HeldFor(60));
+}
+```
+
+`Compose` est appelée une fois par instrument de la session (`strategy.Instrument`). **Créer les briques et les indicateurs dedans** : ils gardent l'état d'un seul instrument. Un instrument pour lequel rien n'est demandé n'est pas négocié.
+
+| Rôle | Méthode | S'il y en a plusieurs |
+|---|---|---|
+| Signal d'entrée | `BuyWhen`, `SellShortWhen` | Un seul suffit |
+| Filtre des entrées | `OnlyWhen` | Tous sont nécessaires |
+| Taille | `Trade` | Une seule, obligatoire |
+| Sortie sur condition | `ExitWhen`, `ExitLongWhen`, `ExitShortWhen` | Une seule suffit |
+| Stop fixe, stop suiveur, objectif | `StopLoss`, `TrailingStop`, `TakeProfit` | Un de chaque ; le plus proche des deux stops compte |
+| Durée des barres | `OnBarsOf` | Utile si la session en a plusieurs |
+
+| Famille | Briques |
+|---|---|
+| Conditions | `IsAbove`, `IsBelow`, `CrossesAbove`, `CrossesBelow`, `HeldFor` (barres en position), `OutFor` (barres depuis la dernière sortie), `AllOf`, `AnyOf`, `NoneOf`, `CustomCondition` (du code) |
+| Mesures comparées | Un indicateur ou un nombre, directement ; `Measure.Of(BarInput.Close)` ; `Measure.Of(macd, m => m.Signal)` ; `Measure.Before(indicateur)`, sa valeur d'avant |
+| Distances | `PriceFraction` (part du prix), `AtrMultiple` (fois l'ATR), `RiskMultiple` (fois la distance du stop à l'entrée) |
+| Tailles | `FixedQuantity`, `CapitalFraction` (part du portefeuille), `RiskFraction` (part du portefeuille perdue au stop, position plafonnée à 100 % du portefeuille par défaut) |
+
+**Ce que font les briques**
+
+- Elles décident **à la fin de chaque barre**, une fois tous les indicateurs prêts. Entrées et sorties sur condition partent au marché.
+- **Le stop et l'objectif attendent dans le marché** dès l'exécution de l'entrée, pour la quantité détenue ; quand l'un est exécuté, l'autre est annulé. En live, les deux pourraient être exécutés presque ensemble : il faudra un ordre lié (OCO) chez le courtier.
+- Un signal opposé ferme la position et ouvre l'autre. Un signal dans le même sens n'ajoute rien. Deux signaux contraires à la même barre ne font rien.
+- Un filtre bloque les entrées, donc aussi un retournement ; il ne bloque jamais une sortie.
+- `IsAbove` reste vrai plusieurs barres : après un stop, la stratégie rentre aussitôt. Utiliser `CrossesAbove`, ou le filtre `OutFor`.
+- Une cassure se compare aux barres d'avant : `new IsAbove(Measure.Of(BarInput.Close), Measure.Before(new Highest(20)))`. Sans `Before`, le plus haut comprend la barre actuelle et n'est jamais dépassé par la clôture.
+- Lors d'un **split**, le stop, l'objectif et l'ordre qui attend l'ouverture sont recalés. Un spin-off ne peut pas l'être : l'utilisateur en est averti. Un dividende ne change rien.
+- Le journal donne la raison de chaque entrée et de chaque sortie.
+
+**Mélanger avec du code.** Tous les événements restent disponibles et passent **avant** les briques : préparer une valeur dans `OnBar`, puis la lire dans une `CustomCondition`. Un indicateur suivi sur un autre instrument (`Follow(new Sma(200), indice)` dans `OnStarted`) peut servir de filtre. Pour une nouvelle brique, hériter de `Condition`, `Distance`, `Size` ou `Measure`, et déclarer dans `Connect` les indicateurs dont elle dépend.
+
+## 7. Règles
 
 | Sujet | Règle |
 |---|---|

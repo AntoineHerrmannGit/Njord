@@ -24,7 +24,7 @@ public abstract class SeriesIndicator : Indicator
 
     /// <inheritdoc />
     public sealed override void Update(in Bar bar)
-        => Update(Read(in bar));
+        => Update(Input.ReadFrom(in bar));
 
     /// <summary>Adds a finite number.</summary>
     protected abstract void Add(double value);
@@ -35,17 +35,4 @@ public abstract class SeriesIndicator : Indicator
     /// <inheritdoc />
     protected sealed override void RescaleHistory(double priceFactor, double volumeFactor)
         => RescaleSeries(Input == BarInput.Volume ? volumeFactor : priceFactor);
-
-    private double Read(in Bar bar)
-        => Input switch
-        {
-            BarInput.Close => bar.Close.ToDouble(),
-            BarInput.Open => bar.Open.ToDouble(),
-            BarInput.High => bar.High.ToDouble(),
-            BarInput.Low => bar.Low.ToDouble(),
-            BarInput.Middle => (bar.High.ToDouble() + bar.Low.ToDouble()) / 2d,
-            BarInput.Typical => (bar.High.ToDouble() + bar.Low.ToDouble() + bar.Close.ToDouble()) / 3d,
-            BarInput.Volume => bar.Volume.ToDouble(),
-            _ => throw new InvalidOperationException($"{Input} is not an input of a bar."),
-        };
 }

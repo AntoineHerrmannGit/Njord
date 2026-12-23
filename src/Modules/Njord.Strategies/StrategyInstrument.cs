@@ -1,3 +1,4 @@
+using Njord.Domain.Currencies;
 using Njord.Domain.Instruments;
 using Njord.Domain.Numerics;
 
@@ -32,6 +33,11 @@ public sealed record StrategyInstrument(NjordSymbol Symbol, Instrument Definitio
         var lot = Rules.LotSize;
         return lot * (quantity.Raw / lot.Raw);
     }
+
+    /// <summary>What <paramref name="quantity"/> is worth at <paramref name="price"/>, in the currency of the instrument.</summary>
+    /// <exception cref="InvalidOperationException">The instrument cannot be traded.</exception>
+    public Money ValueOf(Price price, Quantity quantity)
+        => new(price.ToDecimal() * quantity.ToDecimal() * Rules.Multiplier, Definition.Currency);
 
     private TradingRules Rules
         => Definition.Trading ?? throw new InvalidOperationException($"{Symbol} cannot be traded: it has no trading rules.");

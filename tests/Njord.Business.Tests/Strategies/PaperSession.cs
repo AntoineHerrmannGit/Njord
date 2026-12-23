@@ -115,7 +115,10 @@ internal sealed class PaperSession : IStrategyContext, IStrategyPortfolio, IStra
     }
 
     public OrderRejectionReason Amend(OrderId id, in OrderAmendment amendment)
-        => throw new NotSupportedException();
+    {
+        Tell(OrderEvent.Amended(id, _clock.Now, amendment.ApplyTo(OrderOf(id).Request)));
+        return OrderRejectionReason.None;
+    }
 
     public OrderRejectionReason Cancel(OrderId id)
     {
