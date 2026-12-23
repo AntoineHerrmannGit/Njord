@@ -238,6 +238,10 @@ public sealed class HistoryLoadOverBusTests : IAsyncDisposable
 
         var end = await finished.Task.WaitAsync(_patience, TestContext.Current.CancellationToken);
         var start = await started.Task.WaitAsync(_patience, TestContext.Current.CancellationToken);
+
+        // Each subscription has its own queue: the end may be handled before the last days. Withdrawing the subscription
+        // handles those first.
+        await daySubscription.DisposeAsync();
         return new ObservedLoad(acknowledgement, start, days.ToList(), end);
     }
 
