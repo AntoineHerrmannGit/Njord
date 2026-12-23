@@ -21,8 +21,8 @@ internal static class LayerDependencyRules
     {
         ["Njord.Optimization"] = ["Njord.Backtest"],
         ["Njord.Backtest"] = ["Njord.Engine", "Njord.Data"],
-        ["Njord.Engine"] = ["Njord.Strategy", "Njord.Risk", "Njord.Execution", "Njord.Portfolio", "Njord.Data"],
-        ["Njord.Strategy"] = ["Njord.Analytics"],
+        ["Njord.Engine"] = ["Njord.Strategies", "Njord.Risk", "Njord.Execution", "Njord.Portfolio", "Njord.Data"],
+        ["Njord.Strategies"] = ["Njord.Analytics"],
         ["Njord.Risk"] = ["Njord.Pricing", "Njord.Portfolio"],
         ["Njord.Portfolio"] = ["Njord.Execution"],
         ["Njord.Data"] = ["Njord.Reference"],

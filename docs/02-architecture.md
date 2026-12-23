@@ -229,7 +229,7 @@ Aucune dépendance, pas même Microsoft.Extensions. Il contient les types fondam
 | `Njord.Reference` | Référentiel d'instruments, attribution des `InstrumentId`, liens datés avec les identifiants externes (un identifiant désigne au plus un instrument à une date donnée), résolution à une date, OST, rolls, calendriers. Aujourd'hui : symboles Njord et codes des fournisseurs (`InstrumentReference`), splits et dividendes (`CorporateActionUpdate`), règles de marché (`InstrumentDefinitionReader`), voir §7.2. | `IReferenceDataStore`, `IReferenceDataProvider`, `ICorporateActionStore`, `ICorporateActionProvider`, `IInstrumentResolver` | DATA-09, DATA-10 |
 | `Njord.Analytics` | Indicateurs et statistiques, partagés par les graphiques et les stratégies | — (bibliothèque pure) | ANA-02, ANA-04 |
 | `Njord.Pricing` | Modèles de pricing, grecs, courbes, surfaces, calibration | `IPricingModel`, `ICurveBuilder`, `IVolSurfaceBuilder` | PRC-01…06 |
-| `Njord.Strategy` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `IStrategy`, `IStrategyContext`, `IStrategyCompiler` | STRAT-02, 03, 06, 07 |
+| `Njord.Strategies` | API de stratégie, versionnement, bibliothèque de briques communes. Ne compile rien : la compilation est un adaptateur (`Njord.Scripting`) | `Strategy` (classe de base), `IStrategyContext`, `IStrategyCompiler` | STRAT-02, 03, 06, 07 |
 | `Njord.Engine` | Pipeline Disruptor, modes live et replay, handlers ; univers négociable de la session (`TradableUniverse`, `InstrumentSpecTable`) | `IEventHandler<T>` | NF-01, STRAT-02 |
 | `Njord.Backtest` | Préparation d'un backtest, flux de rejeu, résultats, moteur vectorisé, rapports | — | BT-01…09 |
 | `Njord.Optimization` | Recherche de paramètres, walk-forward, validation, allocation de portefeuille, répartition sur workers | `IOptimizer`, `IObjective` | OPT-01…05 |
@@ -248,7 +248,7 @@ Objectif : **aucune dépendance croisée entre le métier et la technique**. Le 
 | Couche | Projets | Peut référencer |
 |---|---|---|
 | **Noyau** | `Njord.Domain` | rien |
-| **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategy`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Portfolio`, `Risk`, `Monitoring`, `Security` | Noyau, `Njord.Composition`, autres modules métier (ports uniquement) |
+| **Métier** | `Data`, `Reference`, `Analytics`, `Pricing`, `Strategies`, `Engine`, `Backtest`, `Optimization`, `Execution`, `Portfolio`, `Risk`, `Monitoring`, `Security` | Noyau, `Njord.Composition`, autres modules métier (ports uniquement) |
 | **Contrats d'application** | `Njord.Serialization`, `Njord.Contracts`, `Njord.Plugins.Abstractions`, `Njord.Composition` | Noyau, autres contrats d'application |
 | **Technique** | `Njord.Bus`, `Njord.Storage`, `Njord.Platform`, `Njord.Plugins`, `Njord.Scripting`, `Njord.Connector.*` | Noyau, contrats, ports du métier, autres projets techniques |
 | **Présentation** | `Njord.Ui.Core`, `Njord.Ui.Controls`, `Njord.Plugin.*` | Noyau, contrats, technique, bibliothèques métier pures (`Analytics`) |
@@ -261,8 +261,8 @@ Références entre modules métier (graphe acyclique) :
 |---|---|
 | `Optimization` | `Backtest` |
 | `Backtest` | `Engine`, `Data` |
-| `Engine` | `Strategy`, `Risk`, `Execution`, `Portfolio`, `Data` |
-| `Strategy` | `Analytics` |
+| `Engine` | `Strategies`, `Risk`, `Execution`, `Portfolio`, `Data` |
+| `Strategies` | `Analytics` |
 | `Risk` | `Pricing`, `Portfolio` |
 | `Portfolio` | `Execution` |
 | `Data` | `Reference` |
@@ -398,7 +398,10 @@ La conversion entre virgule fixe et `double` est faite à la frontière, par des
 
 - Les sources C# sont compilées par **Roslyn** dans l'application (`STRAT-01`), via le projet technique **`Njord.Scripting`**, qui implémente le port `IStrategyCompiler` du métier (`ADR-022`). Le même projet fournit autocomplétion et diagnostics à l'éditeur, ainsi que la génération de code de l'éditeur visuel.
 - L'assembly compilé est chargé dans un **`AssemblyLoadContext` déchargeable**, ce qui permet de le recharger sans redémarrer.
-- La stratégie ne voit que l'API de stratégie (`IStrategyContext`) : données, indicateurs, ordres, positions, paramètres, état, journal. Elle n'a pas accès directement aux connecteurs ni au système de fichiers.
+- La stratégie ne voit de Njord que l'API de stratégie : elle hérite de `Strategy`, dont le contexte (`IStrategyContext`) donne données, ordres, positions, journal et horloge ; jamais les connecteurs. Le contrat est décrit dans [07-strategies.md](07-strategies.md).
+- **Deux niveaux** (décision du 23/12/2026) : la classe de base `Strategy` pour la technique, l'assemblage de briques (signaux, filtres, taille, sorties) pour le métier.
+- **Libertés** (décision du 23/12/2026) : fichiers, réseau et threads sont permis ; l'auteur répond alors de la reproductibilité. Seule l'horloge du système est interdite. Les ordres ne partent que pendant un événement, sur son thread (`StrategyRunner`, `TurnCheckedContext`), sinon leur ordre changerait d'une exécution à l'autre.
+- Le module ne connaît pas le moteur : `StrategyRunner` reçoit les événements, et `Njord.Engine` s'y branchera par un adaptateur (étape 14).
 
 ### 10.2 Mode d'exécution selon le contexte
 
@@ -530,7 +533,7 @@ Njord/
 │   │   ├── Njord.Reference/
 │   │   ├── Njord.Analytics/
 │   │   ├── Njord.Pricing/
-│   │   ├── Njord.Strategy/
+│   │   ├── Njord.Strategies/
 │   │   ├── Njord.Engine/
 │   │   ├── Njord.Backtest/
 │   │   ├── Njord.Optimization/
@@ -605,7 +608,7 @@ Les règles de code complètes sont dans [03-bonnes-pratiques.md](03-bonnes-prat
 | ADR-019 | Python dans un **processus séparé**, connecté au bus. | pythonnet in-process. |
 | ADR-020 | Topologie : **UI, Host, Live (hot path dédié), Workers à la demande**. | Un processus par service ; Host contenant le live. |
 | ADR-021 | Éditeur visuel par **génération de code C#**. | Graphe interprété. |
-| ADR-022 | Compilation Roslyn sortie du métier dans un projet technique **`Njord.Scripting`** ; couches métier / technique sans dépendance croisée (§6.3). | Roslyn dans `Njord.Strategy`. |
+| ADR-022 | Compilation Roslyn sortie du métier dans un projet technique **`Njord.Scripting`** ; couches métier / technique sans dépendance croisée (§6.3). | Roslyn dans `Njord.Strategies`. |
 | ADR-024 | **Symbole Njord** à préfixe de classe (`EQ:AAPL.US`, `IDX:SPX`), identifiant daté du schéma `NJORD` ; les codes des fournisseurs sont des identifiants datés d'un schéma par source. Instruments importés d'un fournisseur ou saisis à la main dans les fichiers du référentiel. | Ticker nu ; codes d'un fournisseur pris comme symboles ; symbole figé à vie. |
 | ADR-023 | **Composition par projet** : chaque projet enregistre ses services et lit sa configuration dans sa classe d'extension ; une factory par clé à la place des listes de services ; les plugins s'enregistrent eux-mêmes ; conteneur validé au démarrage (§6.3, §12.1). | Composition entière dans les hosts ; `IEnumerable<T>` injecté ; extensions créées par le host avec `IServiceProvider`. |
 

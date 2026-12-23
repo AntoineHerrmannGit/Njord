@@ -2,6 +2,7 @@ using Njord.Domain.CorporateActions;
 using Njord.Domain.Instruments;
 using Njord.Domain.Instruments.Terms;
 using Njord.Domain.Numerics;
+using Njord.Domain.Trading;
 using Njord.Execution.Orders;
 
 namespace Njord.Portfolio.Derivatives;

@@ -3,7 +3,6 @@ using Njord.Domain.Instruments;
 using Njord.Domain.Numerics;
 using Njord.Domain.Time;
 using Njord.Domain.Trading;
-using Njord.Portfolio.Derivatives;
 
 namespace Njord.Backtest.Results;
 

@@ -1,3 +1,4 @@
+using Njord.Domain.Trading;
 using Njord.Portfolio.Derivatives;
 
 namespace Njord.Business.Tests.Trading;

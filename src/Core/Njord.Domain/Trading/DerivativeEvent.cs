@@ -1,7 +1,7 @@
 using Njord.Domain.Instruments;
 using Njord.Domain.Numerics;
 
-namespace Njord.Portfolio.Derivatives;
+namespace Njord.Domain.Trading;
 
 /// <summary>A change of position on a derivative that no order asked for, or an exercise.</summary>
 /// <param name="Instrument">The contract.</param>

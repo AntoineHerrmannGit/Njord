@@ -78,7 +78,7 @@ digraph NjordArchitecture {
     optimization [label="Njord.Optimization"];
     backtest     [label="Njord.Backtest"];
     engine       [label="Njord.Engine"];
-    strategy     [label="Njord.Strategy"];
+    strategy     [label="Njord.Strategies"];
     risk         [label="Njord.Risk"];
     execution    [label="Njord.Execution"];
     portfolio    [label="Njord.Portfolio"];
