@@ -4,7 +4,7 @@
 |---|---|
 | **Objet** | Le contrat d'une stratégie C# : événements, ordres, paramètres, règles |
 | **Références** | [01-cadrage-business.md](01-cadrage-business.md) `STRAT-01` à `07`, [02-architecture.md](02-architecture.md) §10 |
-| **État** | Contrat (étape 13a), indicateurs (13b) et briques (13c) livrés. À venir : compilation à chaud (13d), bibliothèque et versions (13e), exécution en backtest (étape 14) |
+| **État** | Contrat (étape 13a), indicateurs (13b), briques (13c) et compilation à chaud (13d) livrés. À venir : bibliothèque et versions (13e), exécution en backtest (étape 14) |
 
 ## 1. Exemple
 
@@ -163,7 +163,28 @@ public sealed class Trend : ComposedStrategy
 
 | Sujet | Règle |
 |---|---|
-| Horloge du système | **Interdite** : utiliser `Clock`. Le contrôle à la compilation viendra avec la 13d |
+| Horloge du système | **Interdite** : utiliser `Clock`. Contrôlée à la compilation (§8) |
 | Fichiers, réseau | Permis. **L'auteur répond de la reproductibilité** : une donnée externe peut changer sans que la version de la stratégie change |
 | Threads | Permis pour calculer. Les ordres ne partent que pendant un événement, sur son thread ; ailleurs, ils lèvent une erreur. Un résultat calculé à côté s'attend, ou s'utilise à un événement suivant |
-| Session | Une stratégie sert une seule session ; une nouvelle est créée à chaque fois |
+| Session | Une stratégie sert une seule session ; une nouvelle est créée à chaque fois. Un champ `static` serait partagé entre les sessions : à éviter |
+
+## 8. Compilation
+
+Les fichiers d'une stratégie sont compilés ensemble, en mémoire, sans redémarrer Njord. Les classes abstraites servent de base aux autres ; il faut au moins une stratégie, et deux ne peuvent pas porter le même nom.
+
+- **Langage** : C# 14, celui de .NET 10. Le code peut utiliser tout .NET et, de Njord, le domaine, les indicateurs et les stratégies ; ni les connecteurs, ni le moteur.
+- **`using` implicites** : `System`, `System.Collections.Generic`, `System.IO`, `System.Linq`, `System.Net.Http`, `System.Threading`, `System.Threading.Tasks`, et tous les espaces de noms de Njord utiles à une stratégie. Les exemples de ce guide compilent tels quels, ce qu'un test vérifie.
+- **Problèmes** : fichier, ligne, colonne, comme un compilateur : `Trend.cs(12,5): error CS0103: …`. Une erreur empêche d'utiliser la stratégie, un avertissement non.
+
+| Code | Erreur trouvée par Njord |
+|---|---|
+| `NJ0001` | Lecture de l'horloge du système : `Now`, `UtcNow`, `Today` de `DateTime` et `DateTimeOffset`, `TimeProvider.System` |
+| `NJ0002` | Classe de stratégie incorrecte : constructeur, paramètres |
+| `NJ0003` | Aucune stratégie dans les fichiers |
+| `NJ0004` | Deux stratégies du même nom |
+
+- Mesurer une durée (`Stopwatch`) reste permis, par exemple pour chronométrer un calcul. Ne pas en faire dépendre une décision.
+- Le contrôle de l'horloge évite une erreur ; il n'arrête pas un auteur qui voudrait le contourner. **Une stratégie n'est pas isolée** : elle a tous les droits de Njord sur la machine. Ne compiler que du code de confiance.
+- Chaque stratégie est créée une fois à la compilation, pour lire ses paramètres : son constructeur s'exécute. Ouvrir fichiers et connexions dans `OnStarted`.
+- **Rechargement** : une session en cours garde la version avec laquelle elle a démarré ; la suivante prend la nouvelle. La mémoire de l'ancienne est rendue quand plus rien ne l'utilise.
+- Quand une stratégie échoue, l'erreur donne son fichier et sa ligne.
