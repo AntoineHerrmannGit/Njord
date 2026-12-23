@@ -6,7 +6,7 @@
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <!-- Roslyn. Source generators run inside the compiler of the SDK, so they reference a version no newer than it
-       (SDK 11.0.101 ships Roslyn 5.12); tests, which only parse and compile sources, use the latest one. -->
+       (SDK 11.0.101 ships Roslyn 5.12); Njord.Scripting, which compiles the strategies, and the tests use the latest one. -->
   <ItemGroup>
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" Condition="$(MSBuildProjectName.EndsWith('.Generators'))" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" Condition="!$(MSBuildProjectName.EndsWith('.Generators'))" />

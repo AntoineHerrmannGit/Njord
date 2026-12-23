@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Technical layer: compiles the strategies written in C# with Roslyn and loads them without restarting
+       (architecture §10.1, ADR-008, ADR-022). -->
+  <PropertyGroup>
+    <RootNamespace>Njord.Scripting</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\Njord.Domain\Njord.Domain.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Analytics\Njord.Analytics.csproj" />
+    <ProjectReference Include="..\..\Modules\Njord.Strategies\Njord.Strategies.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <!-- Registration of its services (docs/03-bonnes-pratiques.md §5.1). -->
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+</Project>

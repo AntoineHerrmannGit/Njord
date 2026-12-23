@@ -397,7 +397,9 @@ La conversion entre virgule fixe et `double` est faite à la frontière, par des
 ### 10.1 Compilation et chargement (`ADR-008`)
 
 - Les sources C# sont compilées par **Roslyn** dans l'application (`STRAT-01`), via le projet technique **`Njord.Scripting`**, qui implémente le port `IStrategyCompiler` du métier (`ADR-022`). Le même projet fournit autocomplétion et diagnostics à l'éditeur, ainsi que la génération de code de l'éditeur visuel.
-- L'assembly compilé est chargé dans un **`AssemblyLoadContext` déchargeable**, ce qui permet de le recharger sans redémarrer.
+- L'assembly compilé est chargé dans un **`AssemblyLoadContext` déchargeable**, ce qui permet de le recharger sans redémarrer. Plusieurs versions peuvent coexister : une session garde la sienne (`ILoadedStrategies`).
+- Le code ne reçoit que les références de .NET, de `Njord.Domain`, `Njord.Analytics` et `Njord.Strategies` ; la version de C# est fixée. L'horloge du système est cherchée par le sens des noms, pas par leur écriture. Ce n'est pas un bac à sable : du code non éprouvé se lance dans un Worker (§10.2).
+- Les assemblies de référence sont ceux du processus : Njord ne peut pas être livré en un seul fichier exécutable.
 - La stratégie ne voit de Njord que l'API de stratégie : elle hérite de `Strategy`, dont le contexte (`IStrategyContext`) donne données, ordres, positions, journal et horloge ; jamais les connecteurs. Le contrat est décrit dans [07-strategies.md](07-strategies.md).
 - **Deux niveaux** (décision du 23/12/2026) : la classe de base `Strategy` pour la technique, l'assemblage de briques (signaux, filtres, taille, sorties) pour le métier.
 - **Libertés** (décision du 23/12/2026) : fichiers, réseau et threads sont permis ; l'auteur répond alors de la reproductibilité. Seule l'horloge du système est interdite. Les ordres ne partent que pendant un événement, sur son thread (`StrategyRunner`, `TurnCheckedContext`), sinon leur ordre changerait d'une exécution à l'autre.
